@@ -1,0 +1,164 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),V=T.Vector3
+async function start(){
+const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(50,1,.04,90)
+const sun=new T.DirectionalLight(),sky=new T.HemisphereLight(0xdce9ff,0xd7bba2)
+renderer.toneMapping=T.ACESFilmicToneMapping
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.shadowMap.autoUpdate=false
+scene.add(sun,sky,sun.target)
+sun.target.position.set(0,1,-1)
+sun.castShadow=true
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.5,far:65})
+sun.shadow.camera.updateProjectionMatrix()
+sun.shadow.normalBias=.018
+sun.shadow.bias=-.00015
+const pm=new T.PMREMGenerator(renderer),room=new RoomEnvironment()
+scene.environment=pm.fromScene(room,.05).texture
+room.dispose();pm.dispose()
+const bulbs=[[3,3.8,-5],[6,7.8,-6],[-2,5,-1]].map(([x,y,z])=>{
+ const l=new T.PointLight(0xffe6c6,10,9,2);l.position.set(x,y,z);scene.add(l);return l
+})
+let quality=1
+function size(){
+ const a=innerWidth/innerHeight
+ cam.aspect=a;cam.fov=T.MathUtils.clamp(2*Math.atan(.75/Math.max(.92,a))*180/Math.PI,45,79)
+ cam.updateProjectionMatrix()
+ renderer.setPixelRatio(Math.min(devicePixelRatio*[.7,1,1.5][quality],Math.sqrt([420000,950000,2050000][quality]/(innerWidth*innerHeight))))
+ renderer.setSize(innerWidth,innerHeight,false)
+ const w=[1024,2048, Math.min(4096,renderer.capabilities.maxTextureSize)][quality]
+ if(sun.shadow.mapSize.x!==w){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(w,w)}
+ renderer.shadowMap.needsUpdate=true
+ $('quality').textContent=['Fluido','Equilibrado','Detalle'][quality]
+}
+onresize=size;size()
+$('quality').onclick=()=>{quality=(quality+2)%3;size()}
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('full').hidden=true}}
+if(!document.fullscreenEnabled)$('full').hidden=true
+const tex=new T.TextureLoader()
+const [model,floor,mask,norm,step]=await Promise.all([
+ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('nave.glb',e=>{$('loading').textContent='Cargando nave · '+Math.min(100,Math.round(e.loaded/31689))+' %'}),
+ ...['hormigon','marcas','relieve','chapa'].map(n=>tex.loadAsync(n+'.webp'))])
+floor.colorSpace=T.SRGBColorSpace
+step.flipY=false
+for(const t of [floor,norm]){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(8,5.333);t.anisotropy=4}
+const root=model.scene,groups=new Map(),leds=[]
+root.updateMatrixWorld(true)
+root.traverse(o=>{
+ if(!o.isMesh)return
+ const m=o.material,n=m.name,g=o.geometry
+ if(!groups.has(m))groups.set(m,[])
+ const gg=new T.BufferGeometry(),p=g.attributes.position
+ for(const key of ['position','normal','uv']){
+   const attr=g.attributes[key],k=key==='uv'?2:3
+   const dest=new T.BufferAttribute(new Float32Array(p.count*k),k)
+   if(attr)for(let i=0;i<p.count;i++){
+     if(k===2)dest.setXY(i,attr.getX(i),attr.getY(i))
+     else dest.setXYZ(i,attr.getX(i),attr.getY(i),attr.getZ(i))
+   }
+   gg.setAttribute(key,dest)
+ }
+ gg.setIndex(g.index?g.index.clone():new T.BufferAttribute(Uint32Array.from({length:p.count},(_,i)=>i),1))
+ if(o.matrixWorld.determinant()<0){const idx=gg.index.array;for(let i=0;i<idx.length;i+=3)[idx[i],idx[i+1]]=[idx[i+1],idx[i]]}
+ gg.applyMatrix4(o.matrixWorld)
+ if(!g.attributes.normal)gg.computeVertexNormals()
+ if(n==='Hormigon_pulido'){
+   const v=gg.attributes.position
+   for(let i=0;i<v.count;i++)gg.attributes.uv.setXY(i,v.getX(i)/30+.5,.5-v.getZ(i)/20)
+ }
+ groups.get(m).push(gg)
+})
+for(const [m,parts] of groups){
+ const n=m.name,glass=/Vidrio|Policarbonato/.test(n)
+ if(glass){m.opacity=.19;m.transparent=true;m.depthWrite=false;m.color.set(0x779bb0);m.roughness=.15;m.metalness=.32}
+ if(/Galvanizado|Acero_tornilleria|Aluminio/.test(n)){m.color.set(0xd6d9db);m.roughness=.32;m.metalness=.78;m.map=null}
+ if(n==='Chapa_lagrimada'){m.normalMap=step;m.roughness=.42;m.metalness=.55}
+ if(n==='Panel_sandwich_blanco'){m.color.set(0xe5e2dc);m.metalness=.04;m.roughness=.75}
+ if(n==='Hormigon_pulido'){
+   m.map=floor;m.normalMap=norm;m.normalScale.set(.27,.27);m.roughness=.56;m.metalness=.06;m.color.set(0xabb7c5)
+   m.onBeforeCompile=shader=>{
+     shader.uniforms.marks={value:mask}
+     shader.vertexShader='varying vec2 tile;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\ntile=uv;')
+     shader.fragmentShader='uniform sampler2D marks; varying vec2 tile;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec2 paint=texture2D(marks,tile).rg; diffuseColor.rgb=mix(diffuseColor.rgb*(1.-paint.g*.75),vec3(.92,.48,.04),paint.r);')
+   }
+ }
+ if(/LED_panel|Ofi_led/.test(n))leds.push(m)
+ const mesh=new T.Mesh(mergeGeometries(parts),m)
+ mesh.castShadow=!glass&&!/Vinilo|LED|Rotulo|Logo|Lucernario/.test(n)
+ mesh.receiveShadow=!glass
+ scene.add(mesh)
+}
+groups.clear()
+const ids=['sun','az','alt','env','lamps','exp']
+function light(){
+ const [power,az,alt,env,lamps,exp]=ids.map(i=>+.value)
+ sun.position.setFromSphericalCoords(30,(90-alt)*Math.PI/180,az*Math.PI/180).add(sun.target.position)
+ sun.intensity=power;sun.color.set(alt<26?0xffbc7b:0xffe6ca)
+ sky.intensity=env;scene.environmentIntensity=env*.9
+ scene.background=new T.Color(0x9cbde1).multiplyScalar(env*.95+.02)
+ bulbs.forEach((b,i)=>b.intensity=[32,25,40][i]*lamps)
+ leds.forEach(m=>{m.emissive.set(0xfff8ea);m.emissiveIntensity=lamps*2.5})
+ renderer.toneMappingExposure=exp
+ sun.castShadow=$('shadow').checked&&power>0
+ renderer.shadowMap.needsUpdate=true
+}
+for(const [key,vals] of Object.entries({day:[9,-55,40,.34,.3,.92],gold:[6,-35,19,.24,.8,.95],night:[0,-55,40,.05,1.65,1.05]})){
+ $(key).onclick=()=>{ids.forEach((id,i)=>$(id).value=vals[i]);light()}
+}
+$('panel').oninput=light;$('day').click()
+$('lights').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('hint').hidden=true}
+const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5]]
+cam.rotation.order='YXZ'
+function view(){
+ const [x,y,z,w,a,b,c]=views[$('view').selectedIndex]
+ cam.position.set(x,y,z)
+ if(w)cam.quaternion.set(a,b,c,w).premultiply(new T.Quaternion().setFromAxisAngle(new V(1,0,0),-Math.PI/2)).normalize()
+ else cam.lookAt(7.8,5.5,-7)
+ cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
+}
+$('view').onchange=view;view()
+let jx=0,jy=0,pointer=null
+const pad=$('pad'),keys=new Set()
+function joy(e){
+ const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,k=Math.max(30,Math.hypot(x,y))
+ jx=x/k;jy=y/k;$('dot').style.transform='translate('+jx*30+'px,'+jy*30+'px)'
+}
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);joy(e)}
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))joy(e)}
+pad.onlostpointercapture=()=>{jx=jy=0;$('dot').style.transform=''}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointer=e;$('panel').hidden=true;$('hint').hidden=true}
+canvas.onpointermove=e=>{
+ if(pointer?.pointerId!==e.pointerId)return
+ cam.rotation.y-=(e.clientX-pointer.clientX)*.004
+ cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-(e.clientY-pointer.clientY)*.004,-1.48,1.48);pointer=e
+}
+canvas.onlostpointercapture=()=>pointer=null
+canvas.onwheel=e=>cam.translateZ(Math.sign(e.deltaY)*.32)
+onkeydown=e=>{keys.add(e.code);if(e.code==='Escape')$('panel').hidden=true;if(e.code==='KeyR')view()}
+onkeyup=e=>keys.delete(e.code)
+onblur=()=>keys.clear()
+let last=performance.now(),since=last,frames=0
+function draw(t){
+ const dt=Math.min(.06,(t-last)/1000);last=t
+ cam.translateZ((jy+keys.has('KeyS')-keys.has('KeyW'))*dt*3)
+ cam.translateX((jx+keys.has('KeyD')-keys.has('KeyA'))*dt*3)
+ cam.position.clamp(new V(-14.65,.3,-9.6),new V(14.65,9.3,9.6))
+ renderer.render(scene,cam)
+ frames++
+ if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}
+ requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+$('loading').hidden=true;$('hint').hidden=false
+setTimeout(()=>$('hint').hidden=true,4200)
+}
+start().catch(e=>{console.error(e);$('loading').innerHTML='No se pudo abrir la escena 3D.<br><a href="">Reintentar</a>'})
+
+
+
