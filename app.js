@@ -1,3 +1,4 @@
+import {createWalker,officeDoor} from './navegacion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -168,6 +169,8 @@ for(const t of [floor,norm,rough].filter(Boolean)){
 mask.anisotropy=aniso
 const root=model.scene,groups=new Map(),leds=[]
 root.updateMatrixWorld(true)
+const door=officeDoor(scene)
+const walker=createWalker(root,cam,door)
 root.traverse(o=>{
  if(!o.isMesh)return
  const m=o.material,n=m.name,g=o.geometry
@@ -198,7 +201,7 @@ root.traverse(o=>{
    const v=gg.attributes.position
    for(let i=0;i<v.count;i++)gg.attributes.uv.setXY(i,v.getX(i)/30+.5,.5-v.getZ(i)/20)
  }
- groups.get(m).push(gg)
+ if(!door.separate(o,gg,m))groups.get(m).push(gg)
 })
 const contacts=floorContacts(groups)
 const contactAmount={value:.8}
@@ -396,7 +399,7 @@ for(const [m,parts] of groups){
      sectors.get(key).push(g)
    }
    for(const block of sectors.values())addStatic(block,m)
- }else addStatic(parts,m,cast,!glass)
+ }else if(parts.length)addStatic(parts,m,cast,!glass)
 }
 for(const block of batches.values())addStatic(block,paint)
 batches.clear()
@@ -439,33 +442,71 @@ $('lights').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('hint').hidden=t
 const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5]]
 cam.rotation.order='YXZ'
 function view(){
+ walker.cancel()
  const [x,y,z,w,a,b,c]=views[$('view').selectedIndex]
  cam.position.set(x,y,z)
  if(w)cam.quaternion.set(a,b,c,w).premultiply(new T.Quaternion().setFromAxisAngle(new V(1,0,0),-Math.PI/2)).normalize()
  else cam.lookAt(7.8,5.5,-7)
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
+ walker.preset($('view').selectedIndex)
 }
 $('view').onchange=view;canvas.ondblclick=view;view()
-let jx=0,jy=0,pointer=null
+let jx=0,jy=0,pointer=null,touchStart=null,padId=null
+let tipTimer
+function tip(){
+ $('hint').textContent=walker.walking?'Arrastra para mirar · Toca el suelo o usa el círculo para caminar':'Cámara libre · Mira hacia arriba o abajo para volar'
+ $('hint').hidden=false
+ clearTimeout(tipTimer)
+ tipTimer=setTimeout(()=>$('hint').hidden=true,4200)
+}
+$('mode').onclick=()=>{
+ walker.toggle()
+ $('mode').textContent=walker.walking?'A pie':'Libre'
+ $('mode').title=walker.walking?'Cambiar a cámara libre':'Caminar con colisiones'
+ $('panel').hidden=true;tip()
+}
 const pad=$('pad'),keys=new Set()
 function joy(e){
  const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,k=Math.max(30,Math.hypot(x,y))
  jx=x/k;jy=y/k;$('dot').style.transform='translate('+jx*30+'px,'+jy*30+'px)'
 }
-pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);joy(e)}
-pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))joy(e)}
-pad.onlostpointercapture=()=>{jx=jy=0;$('dot').style.transform=''}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointer=e;$('panel').hidden=true;$('hint').hidden=true}
+function releasePad(){
+ padId=null;jx=jy=0;$('dot').style.transform=''
+}
+pad.onpointerdown=e=>{
+ if(padId!==null)return
+ padId=e.pointerId;pad.setPointerCapture(padId);walker.cancel();joy(e)
+}
+pad.onpointermove=e=>{if(padId===e.pointerId)joy(e)}
+pad.onlostpointercapture=e=>{if(e.pointerId===padId)releasePad()}
+canvas.onpointerdown=e=>{
+ if(pointer||e.button!==0)return
+ canvas.setPointerCapture(e.pointerId);pointer=e
+ touchStart=$('panel').hidden&&padId===null?e:null
+ $('panel').hidden=true;$('hint').hidden=true
+}
 canvas.onpointermove=e=>{
  if(pointer?.pointerId!==e.pointerId)return
+ if(touchStart&&Math.hypot(e.clientX-touchStart.clientX,e.clientY-touchStart.clientY)<=5)return
+ touchStart=null;walker.look()
  cam.rotation.y-=(e.clientX-pointer.clientX)*.004
  cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-(e.clientY-pointer.clientY)*.004,-1.48,1.48);pointer=e
 }
-canvas.onlostpointercapture=()=>pointer=null
-canvas.onwheel=e=>cam.translateZ(Math.sign(e.deltaY)*.32)
-onkeydown=e=>{keys.add(e.code);if(e.code==='Escape')$('panel').hidden=true;if(e.code==='KeyR')view()}
+canvas.onpointerup=e=>{
+ if(e.pointerId===touchStart?.pointerId&&e.timeStamp-touchStart.timeStamp<400&&padId===null)
+   walker.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
+}
+canvas.onlostpointercapture=e=>{if(e.pointerId===pointer?.pointerId)touchStart=pointer=null}
+canvas.onwheel=e=>{if(!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
+onkeydown=e=>{
+ if(e.target.matches('input,select')&&e.code.startsWith('Arrow'))return
+ keys.add(e.code)
+ if(e.code==='Escape'){$('panel').hidden=true;walker.cancel()}
+ if(e.code==='KeyR')view()
+ if(e.code==='KeyV'&&!e.repeat)$('mode').click()
+}
 onkeyup=e=>keys.delete(e.code)
-onblur=()=>keys.clear()
+onblur=()=>{keys.clear();releasePad();walker.cancel();pointer=touchStart=null}
 const lower=new V(-14.65,.3,-9.6),upper=new V(14.65,9.3,9.6)
 let last=performance.now(),since=last,frames=0
 // Durante el movimiento se regula únicamente la resolución interna de Equilibrado.
@@ -475,7 +516,7 @@ canvas.addEventListener('pointermove',()=>{if(pointer)movement()})
 canvas.addEventListener('wheel',movement)
 function adapt(t,delta){
  if(quality!==1)return
- if(Math.abs(jx)+Math.abs(jy)>0||keys.size)movement()
+ if(Math.abs(jx)+Math.abs(jy)>0||keys.size||walker.moving)movement()
  if(t>movingUntil||delta>180){
    slow=fast=sampleTime=samples=0
    if(scale!==1&&t>movingUntil){scale=1;resolution()}
@@ -493,17 +534,21 @@ function adapt(t,delta){
 function draw(t){
  adapt(t,t-last)
  const dt=Math.min(.06,(t-last)/1000);last=t
- cam.translateZ((jy+keys.has('KeyS')-keys.has('KeyW'))*dt*3)
- cam.translateX((jx+keys.has('KeyD')-keys.has('KeyA'))*dt*3)
- cam.position.clamp(lower,upper)
+ const right=jx+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
+ const forward=-jy+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
+ if(!walker.walking){
+   cam.translateZ(-forward*dt*3)
+   cam.translateX(right*dt*3)
+   cam.position.clamp(lower,upper)
+ }
+ walker.step(dt,right,forward)
  renderer.render(scene,cam)
  frames++
  if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}
  requestAnimationFrame(draw)
 }
 requestAnimationFrame(draw)
-$('loading').hidden=true;$('hint').hidden=false
-setTimeout(()=>$('hint').hidden=true,4200)
+$('loading').hidden=true;tip()
 }
 canvas.addEventListener('webglcontextlost',()=>{
  $('loading').hidden=false
