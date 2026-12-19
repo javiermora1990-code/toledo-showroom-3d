@@ -139,7 +139,7 @@ export function createWalker(root,cam,door){
    const yaw=cam.rotation.y,s=Math.sin(yaw),c=Math.cos(yaw)
    let dx=right*c-forward*s,dz=-right*s-forward*c
    if(mag>1){dx/=mag;dz/=mag;mag=1}
-   let distance=1.65*dt
+   let distance=2.25*dt
    if(route.length){
      const q=route[0],d=Math.hypot(q.x-p.x,q.z-p.z)
      if(d<.015)route.shift()
