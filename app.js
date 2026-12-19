@@ -26,16 +26,20 @@ const bulbs=[[3,3.8,-5],[6,7.8,-6],[-2,5,-1]].map(([x,y,z])=>{
  const l=new T.PointLight(0xffe6c6,10,9,2);l.position.set(x,y,z);scene.add(l);return l
 })
 const lite=new URLSearchParams(location.search).has('lite')
-let quality=lite?1:2
+let quality=1,scale=1
+const maxShadow=Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE))
+function resolution(){
+ const ratio=quality===2?devicePixelRatio:Math.min(devicePixelRatio*(quality===0 ? .7:1),Math.sqrt((quality===0?420000:950000)/(innerWidth*innerHeight)))
+ renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio*(quality===1?scale:1))
+}
 function size(){
  const a=innerWidth/innerHeight
  cam.aspect=a;cam.fov=T.MathUtils.clamp(2*Math.atan(.75/Math.max(.92,a))*180/Math.PI,45,79)
  cam.updateProjectionMatrix()
- renderer.setPixelRatio(quality===2?devicePixelRatio:Math.min(devicePixelRatio*[.7,1,1.5][quality],Math.sqrt([420000,950000,2050000][quality]/(innerWidth*innerHeight))))
- renderer.setSize(innerWidth,innerHeight,false)
- const w=[1024,2048, Math.min(4096,renderer.capabilities.maxTextureSize)][quality]
- if(sun.shadow.mapSize.x!==w){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(w,w)}
- renderer.shadowMap.needsUpdate=true
+ scale=1
+ resolution()
+ const w=[1024,2048, Math.min(4096,maxShadow)][quality]
+ if(sun.shadow.mapSize.x!==w){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(w,w);renderer.shadowMap.needsUpdate=true}
  $('quality').textContent=['Fluido','Equilibrado','Original'][quality]
 }
 onresize=size;size()
@@ -98,6 +102,28 @@ root.traverse(o=>{
  }
  groups.get(m).push(gg)
 })
+// Los acabados sólidos comparten programa. Sus valores PBR se interpolan por pieza.
+const batches=new Map()
+const paint=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+paint.onBeforeCompile=shader=>{
+ shader.vertexShader='attribute vec2 finish; varying vec2 vFinish;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
+ shader.fragmentShader='varying vec2 vFinish;\n'+shader.fragmentShader
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=vFinish.x;')
+   .replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;')
+}
+function addStatic(parts,material,cast=true,receive=true){
+ const geometry=parts.length===1?parts[0]:mergeGeometries(parts)
+ const mesh=new T.Mesh(geometry,material)
+ mesh.castShadow=cast
+ mesh.receiveShadow=receive
+ mesh.matrixAutoUpdate=false
+ scene.add(mesh)
+}
+function zone(g,span){
+ g.computeBoundingBox()
+ const b=g.boundingBox,c=b.getCenter(new V())
+ return b.getSize(new V()).length()>span*1.6?'wide':[Math.floor(c.x/span),Math.floor(c.y/span),Math.floor(c.z/span)].join('/')
+}
 for(const [m,parts] of groups){
  const n=m.name,glass=/Vidrio|Policarbonato/.test(n)
  if(m.map)m.map.anisotropy=aniso
@@ -132,13 +158,39 @@ for(const [m,parts] of groups){
    }
  }
  if(/LED_panel|Ofi_led/.test(n))leds.push(m)
- const mesh=new T.Mesh(mergeGeometries(parts),m)
- mesh.castShadow=!glass&&!/Vinilo|LED|Rotulo|Logo|Lucernario/.test(n)
- mesh.receiveShadow=!glass
- scene.add(mesh)
+ const cast=!glass&&!/Vinilo|LED|Rotulo|Logo|Lucernario/.test(n)
+ const solid=cast&&m.isMeshStandardMaterial&&!m.isMeshPhysicalMaterial&&!m.transparent&&m.side===T.DoubleSide&&
+   !m.map&&!m.normalMap&&!m.roughnessMap&&!m.metalnessMap&&!m.alphaTest&&!m.emissive.getHex()&&
+   !/Galvanizado|Panel_sandwich|Hormigon|Pantalla|pantalla/.test(n)
+ if(solid){
+   for(const g of parts){
+     const key=zone(g,8),count=g.attributes.position.count
+     const color=new Float32Array(count*3),finish=new Float32Array(count*2)
+     for(let i=0;i<count;i++){
+       m.color.toArray(color,i*3)
+       finish[2*i]=m.roughness;finish[2*i+1]=m.metalness
+     }
+     g.setAttribute('color',new T.BufferAttribute(color,3))
+     g.setAttribute('finish',new T.BufferAttribute(finish,2))
+     if(!batches.has(key))batches.set(key,[])
+     batches.get(key).push(g)
+   }
+ }else if(n==='Galvanizado_mate'||n.startsWith('Negro_mate')){
+   // Limitar las piezas enviadas a la GPU cuando están fuera del encuadre.
+   const sectors=new Map()
+   for(const g of parts){
+     const key=zone(g,n==='Galvanizado_mate'?3:7)
+     if(!sectors.has(key))sectors.set(key,[])
+     sectors.get(key).push(g)
+   }
+   for(const block of sectors.values())addStatic(block,m)
+ }else addStatic(parts,m,cast,!glass)
 }
+for(const block of batches.values())addStatic(block,paint)
+batches.clear()
 groups.clear()
 const ids=['sun','az','alt','env','lamps','exp']
+let shadowPose=''
 function light(){
  const [power,az,alt,env,lamps,exp]=ids.map(i=>+$(i).value)
  sun.position.setFromSphericalCoords(30,(90-alt)*Math.PI/180,az*Math.PI/180).add(sun.target.position)
@@ -149,7 +201,11 @@ function light(){
  leds.forEach(m=>{m.emissive.set(0xfff8ea);m.emissiveIntensity=lamps*2.5})
  renderer.toneMappingExposure=exp
  sun.castShadow=$('shadow').checked&&power>0
- renderer.shadowMap.needsUpdate=true
+ const pose=az+'/'+alt
+ if(sun.castShadow&&(!sun.shadow.map||pose!==shadowPose)){
+   renderer.shadowMap.needsUpdate=true
+   shadowPose=pose
+ }
 }
 for(const [key,vals] of Object.entries({day:[9,-55,40,.34,.3,.92],gold:[6,-35,19,.24,.8,.95],night:[0,-55,40,.05,1.65,1.05]})){
  $(key).onclick=()=>{ids.forEach((id,i)=>$(id).value=vals[i]);light()}
@@ -186,12 +242,36 @@ canvas.onwheel=e=>cam.translateZ(Math.sign(e.deltaY)*.32)
 onkeydown=e=>{keys.add(e.code);if(e.code==='Escape')$('panel').hidden=true;if(e.code==='KeyR')view()}
 onkeyup=e=>keys.delete(e.code)
 onblur=()=>keys.clear()
+const lower=new V(-14.65,.3,-9.6),upper=new V(14.65,9.3,9.6)
 let last=performance.now(),since=last,frames=0
+// Durante el movimiento se regula únicamente la resolución interna de Equilibrado.
+let movingUntil=0,slow=0,fast=0,sampleTime=0,samples=0
+const movement=()=>{movingUntil=performance.now()+800}
+canvas.addEventListener('pointermove',()=>{if(pointer)movement()})
+canvas.addEventListener('wheel',movement)
+function adapt(t,delta){
+ if(quality!==1)return
+ if(Math.abs(jx)+Math.abs(jy)>0||keys.size)movement()
+ if(t>movingUntil||delta>180){
+   slow=fast=sampleTime=samples=0
+   if(scale!==1&&t>movingUntil){scale=1;resolution()}
+   return
+ }
+ sampleTime+=delta;samples++
+ if(sampleTime<600)return
+ const rate=samples*1000/sampleTime
+ sampleTime=samples=0
+ slow=rate<51?slow+1:0
+ fast=rate>68?fast+1:0
+ if(slow>=2&&scale>.8){scale=Math.max(.8,scale-.1);slow=0;resolution()}
+ else if(fast>=4&&scale<1){scale=Math.min(1,scale+.1);fast=0;resolution()}
+}
 function draw(t){
+ adapt(t,t-last)
  const dt=Math.min(.06,(t-last)/1000);last=t
  cam.translateZ((jy+keys.has('KeyS')-keys.has('KeyW'))*dt*3)
  cam.translateX((jx+keys.has('KeyD')-keys.has('KeyA'))*dt*3)
- cam.position.clamp(new V(-14.65,.3,-9.6),new V(14.65,9.3,9.6))
+ cam.position.clamp(lower,upper)
  renderer.render(scene,cam)
  frames++
  if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}
