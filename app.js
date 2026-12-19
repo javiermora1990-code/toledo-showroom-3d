@@ -97,7 +97,7 @@ for(const [m,parts] of groups){
 groups.clear()
 const ids=['sun','az','alt','env','lamps','exp']
 function light(){
- const [power,az,alt,env,lamps,exp]=ids.map(i=>+.value)
+ const [power,az,alt,env,lamps,exp]=ids.map(i=>+$(i).value)
  sun.position.setFromSphericalCoords(30,(90-alt)*Math.PI/180,az*Math.PI/180).add(sun.target.position)
  sun.intensity=power;sun.color.set(alt<26?0xffbc7b:0xffe6ca)
  sky.intensity=env;scene.environmentIntensity=env*.9
@@ -122,7 +122,7 @@ function view(){
  else cam.lookAt(7.8,5.5,-7)
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
 }
-$('view').onchange=view;view()
+$('view').onchange=view;canvas.ondblclick=view;view()
 let jx=0,jy=0,pointer=null
 const pad=$('pad'),keys=new Set()
 function joy(e){
@@ -159,6 +159,7 @@ $('loading').hidden=true;$('hint').hidden=false
 setTimeout(()=>$('hint').hidden=true,4200)
 }
 start().catch(e=>{console.error(e);$('loading').innerHTML='No se pudo abrir la escena 3D.<br><a href="">Reintentar</a>'})
+
 
 
 
