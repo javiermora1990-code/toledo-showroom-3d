@@ -5,7 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),V=T.Vector3
 async function start(){
-const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
+const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(50,1,.04,90)
 const sun=new T.DirectionalLight(),sky=new T.HemisphereLight(0xdce9ff,0xd7bba2)
 renderer.toneMapping=T.ACESFilmicToneMapping
@@ -25,29 +25,45 @@ room.dispose();pm.dispose()
 const bulbs=[[3,3.8,-5],[6,7.8,-6],[-2,5,-1]].map(([x,y,z])=>{
  const l=new T.PointLight(0xffe6c6,10,9,2);l.position.set(x,y,z);scene.add(l);return l
 })
-let quality=1
+const lite=new URLSearchParams(location.search).has('lite')
+let quality=lite?1:2
 function size(){
  const a=innerWidth/innerHeight
  cam.aspect=a;cam.fov=T.MathUtils.clamp(2*Math.atan(.75/Math.max(.92,a))*180/Math.PI,45,79)
  cam.updateProjectionMatrix()
- renderer.setPixelRatio(Math.min(devicePixelRatio*[.7,1,1.5][quality],Math.sqrt([420000,950000,2050000][quality]/(innerWidth*innerHeight))))
+ renderer.setPixelRatio(quality===2?devicePixelRatio:Math.min(devicePixelRatio*[.7,1,1.5][quality],Math.sqrt([420000,950000,2050000][quality]/(innerWidth*innerHeight))))
  renderer.setSize(innerWidth,innerHeight,false)
  const w=[1024,2048, Math.min(4096,renderer.capabilities.maxTextureSize)][quality]
  if(sun.shadow.mapSize.x!==w){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(w,w)}
  renderer.shadowMap.needsUpdate=true
- $('quality').textContent=['Fluido','Equilibrado','Detalle'][quality]
+ $('quality').textContent=['Fluido','Equilibrado','Original'][quality]
 }
 onresize=size;size()
 $('quality').onclick=()=>{quality=(quality+2)%3;size()}
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('full').hidden=true}}
 if(!document.fullscreenEnabled)$('full').hidden=true
 const tex=new T.TextureLoader()
-const [model,floor,mask,norm,step]=await Promise.all([
- new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('nave.glb',e=>{$('loading').textContent='Cargando nave · '+Math.min(100,Math.round(e.loaded/31689))+' %'}),
- ...['hormigon','marcas','relieve','chapa'].map(n=>tex.loadAsync(n+'.webp'))])
+const files=lite?['hormigon.webp','marcas.webp','relieve.webp','chapa.webp']:[
+ 'smooth_concrete_floor_diff_2k.jpg','suelo_lineas_juntas_mascara.png','smooth_concrete_floor_nor_gl_2k.jpg',
+ 'peldano_chapa_normal.png','peldano_chapa_ao.png','smooth_concrete_floor_rough_2k.jpg',
+ 'concrete_floor_worn_001_diff_2k.jpg','blue_metal_plate_rough_2k.jpg']
+const [model,floor,mask,norm,step,ao,rough,worn,zinc]=await Promise.all([
+ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(lite?'nave.glb':'original.glb',e=>{$('loading').textContent='Cargando nave · '+Math.min(100,Math.round(100*e.loaded/(e.total||(lite?3168896:23452016))))+' %'}),
+ ...files.map(n=>tex.loadAsync(n))])
 floor.colorSpace=T.SRGBColorSpace
 step.flipY=false
-for(const t of [floor,norm]){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(8,5.333);t.anisotropy=4}
+const aniso=Math.min(renderer.capabilities.getMaxAnisotropy(),8)
+if(!lite){
+ ao.flipY=false
+ worn.colorSpace=T.SRGBColorSpace
+ zinc.wrapS=zinc.wrapT=worn.wrapS=worn.wrapT=T.RepeatWrapping
+}
+for(const t of [floor,norm,rough].filter(Boolean)){
+ t.wrapS=t.wrapT=T.RepeatWrapping
+ t.repeat.set(8.4,5.6);t.offset.set(-4.2,-2.8)
+ t.anisotropy=aniso
+}
+mask.anisotropy=aniso
 const root=model.scene,groups=new Map(),leds=[]
 root.updateMatrixWorld(true)
 root.traverse(o=>{
@@ -68,6 +84,14 @@ root.traverse(o=>{
  if(o.matrixWorld.determinant()<0){const idx=gg.index.array;for(let i=0;i<idx.length;i+=3)[idx[i],idx[i+1]]=[idx[i+1],idx[i]]}
  gg.applyMatrix4(o.matrixWorld)
  if(!g.attributes.normal)gg.computeVertexNormals()
+ if((/Galvanizado/.test(n)&&!lite)||n==='Panel_sandwich_blanco'){
+   const v=gg.attributes.position,u=gg.attributes.uv,nor=gg.attributes.normal
+   for(let i=0;i<v.count;i++){
+     const x=v.getX(i),y=v.getY(i),z=v.getZ(i),nx=Math.abs(nor.getX(i)),ny=Math.abs(nor.getY(i)),nz=Math.abs(nor.getZ(i))
+     const k=n==='Panel_sandwich_blanco'?1:1.8
+     u.setXY(i,(nx>nz&&nx>ny?z:x)*k,(ny>nx&&ny>nz?z:y)*k)
+   }
+ }
  if(n==='Hormigon_pulido'){
    const v=gg.attributes.position
    for(let i=0;i<v.count;i++)gg.attributes.uv.setXY(i,v.getX(i)/30+.5,.5-v.getZ(i)/20)
@@ -76,16 +100,35 @@ root.traverse(o=>{
 })
 for(const [m,parts] of groups){
  const n=m.name,glass=/Vidrio|Policarbonato/.test(n)
+ if(m.map)m.map.anisotropy=aniso
  if(glass){m.opacity=.19;m.transparent=true;m.depthWrite=false;m.color.set(0x779bb0);m.roughness=.15;m.metalness=.32}
  if(/Galvanizado|Acero_tornilleria|Aluminio/.test(n)){m.color.set(0xd6d9db);m.roughness=.32;m.metalness=.78;m.map=null}
- if(n==='Chapa_lagrimada'){m.normalMap=step;m.roughness=.42;m.metalness=.55}
- if(n==='Panel_sandwich_blanco'){m.color.set(0xe5e2dc);m.metalness=.04;m.roughness=.75}
+ if(n==='Peldano_chapa'){
+   m.normalMap=step;m.normalScale.set(.9,.9);m.roughness=.39
+   if(ao){m.aoMap=ao;m.aoMapIntensity=.8;m.roughnessMap=zinc;m.roughness=.85}
+ }
+ if(!lite&&/Galvanizado/.test(n)){
+   m.color.setRGB(.63,.65,.68);m.metalness=.88;m.roughness=.76;m.roughnessMap=zinc
+   m.bumpMap=zinc;m.bumpScale=.0006
+   m.onBeforeCompile=shader=>{
+     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+     '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor,.24,.62);diffuseColor.rgb*=1.22-.53*roughnessFactor;')
+   }
+ }
+ if(n==='Panel_sandwich_blanco'){m.color.set(0xe5e2dc);m.metalness=.10;m.roughness=.62
+   m.onBeforeCompile=shader=>{
+     shader.vertexShader='varying float joint;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\njoint=uv.x;')
+     shader.fragmentShader='varying float joint;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat widthPx=max(.0001,fwidth(joint));float seam=abs(fract(joint+.5)-.5);diffuseColor.rgb*=1.-.45*(1.-smoothstep(.002,.003+widthPx,seam))*min(1.,.008/widthPx);')
+   }
+ }
  if(n==='Hormigon_pulido'){
-   m.map=floor;m.normalMap=norm;m.normalScale.set(.27,.27);m.roughness=.56;m.metalness=.06;m.color.set(0xabb7c5)
+   m.map=floor;m.normalMap=norm;m.normalScale.set(.27,.27);m.roughness=.56;m.metalness=.06;m.color.set(0xced2da)
+   if(rough){m.roughnessMap=rough;m.roughness=.84;m.metalness=0}
    m.onBeforeCompile=shader=>{
      shader.uniforms.marks={value:mask}
+     shader.uniforms.worn={value:worn||floor}
      shader.vertexShader='varying vec2 tile;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\ntile=uv;')
-     shader.fragmentShader='uniform sampler2D marks; varying vec2 tile;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec2 paint=texture2D(marks,tile).rg; diffuseColor.rgb=mix(diffuseColor.rgb*(1.-paint.g*.75),vec3(.92,.48,.04),paint.r);')
+     shader.fragmentShader='uniform sampler2D worn; uniform sampler2D marks; varying vec2 tile;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec3 wear=texture2D(worn,(tile-.5)*vec2(5.1,3.4)).rgb;float mixWear=.36+.14*sin(tile.x*41.)*sin(tile.y*27.);diffuseColor.rgb=mix(diffuseColor.rgb,wear*.72,mixWear);vec2 paint=texture2D(marks,tile).rg; diffuseColor.rgb=mix(diffuseColor.rgb*(1.-paint.g*.75),vec3(.78,.45,.015),paint.r);')
    }
  }
  if(/LED_panel|Ofi_led/.test(n))leds.push(m)
@@ -158,7 +201,12 @@ requestAnimationFrame(draw)
 $('loading').hidden=true;$('hint').hidden=false
 setTimeout(()=>$('hint').hidden=true,4200)
 }
-start().catch(e=>{console.error(e);$('loading').innerHTML='No se pudo abrir la escena 3D.<br><a href="">Reintentar</a>'})
+canvas.addEventListener('webglcontextlost',()=>{
+ $('loading').hidden=false
+ $('loading').innerHTML='Memoria gráfica insuficiente o contexto perdido.<br><a href="?lite=1">Abrir versión ligera</a>'
+})
+start().catch(e=>{console.error(e);$('loading').innerHTML='No se pudo abrir la escena 3D.<br><a href="">Reintentar</a> · <a href="?lite=1">Versión ligera</a>'})
+
 
 
 
