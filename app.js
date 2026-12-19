@@ -4,6 +4,104 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),V=T.Vector3
+// Proyección de las piezas próximas al hormigón. El eje V del suelo apunta hacia -Z.
+// Se calcula al abrir la nave y se descarta la memoria auxiliar al crear la textura.
+function floorContacts(groups){
+ const W=1536,H=1024,ppm=W/30
+ const field=new Uint8Array(W*H),tmp=new Uint8Array(W*H)
+ for(const [m,parts] of groups){
+   if(m.transparent||/Hormigon|Vidrio|Rotulo|Marca_|Vinilo|Alfombra|Policarbonato/.test(m.name))continue
+   for(const g of parts){
+     const p=g.attributes.position.array,id=g.index.array
+     for(let i=0;i<id.length;i+=3){
+       const a=id[i]*3,b=id[i+1]*3,c=id[i+2]*3
+       const ya=p[a+1],yb=p[b+1],yc=p[c+1]
+       if(Math.min(ya,yb,yc)>.58||Math.max(ya,yb,yc)<-.015)continue
+       const x0=p[a]*ppm+W/2,z0=H/2-p[a+2]*ppm
+       const x1=p[b]*ppm+W/2,z1=H/2-p[b+2]*ppm
+       const x2=p[c]*ppm+W/2,z2=H/2-p[c+2]*ppm
+       const dx=x1-x0,dz=z1-z0,ex=x2-x0,ez=z2-z0,det=dx*ez-ex*dz
+       if(Math.abs(det)<.00001)continue
+       const left=Math.max(0,Math.floor(Math.min(x0,x1,x2))),right=Math.min(W-1,Math.ceil(Math.max(x0,x1,x2)))
+       const top=Math.max(0,Math.floor(Math.min(z0,z1,z2))),bottom=Math.min(H-1,Math.ceil(Math.max(z0,z1,z2)))
+       for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+         const u=((x+.5-x0)*ez-(y+.5-z0)*ex)/det
+         const v=(dx*(y+.5-z0)-dz*(x+.5-x0))/det
+         if(u<0||v<0||u+v>1)continue
+         const height=ya+(yb-ya)*u+(yc-ya)*v
+         if(height<-.015||height>.58)continue
+         const j=y*W+x
+         field[j]=Math.max(field[j],255*Math.exp(-Math.max(0,height)*6))
+       }
+     }
+   }
+ }
+ // Filtro separable con dos escalas para conservar la sombra junto a cada apoyo.
+ function blur(src,dst,rows,length,stride,step,r){
+   for(let i=0;i<rows;i++){
+     const start=i*stride
+     let sum=0
+     for(let k=0;k<r;k++)sum+=src[start+k*step]
+     for(let k=0;k<length;k++){
+       if(k+r<length)sum+=src[start+(k+r)*step]
+       if(k>r)sum-=src[start+(k-r-1)*step]
+       dst[start+k*step]=Math.round(sum/(2*r+1))
+     }
+   }
+ }
+ function soften(r){
+   blur(field,tmp,H,W,W,1,r)
+   blur(tmp,field,W,H,1,W,r)
+ }
+ soften(1);soften(1)
+ const result=field.slice()
+ soften(4);soften(5)
+ for(let i=0;i<field.length;i++)result[i]=Math.min(255,result[i]*.98+field[i]*.95)
+ const texture=new T.DataTexture(result,W,H,T.RedFormat)
+ texture.generateMipmaps=true
+ texture.minFilter=T.LinearMipmapLinearFilter
+ texture.magFilter=T.LinearFilter
+ texture.needsUpdate=true
+ return texture
+}
+
+// Una sonda de reflexión compartida por el acero. Captura elementos fijos sin
+// volver a dibujar los productos ni cargar todas las texturas en seis cámaras.
+function steelEnvironment(renderer,groups){
+ const probe=new T.Scene(),factory=new T.PMREMGenerator(renderer)
+ probe.background=new T.Color().setRGB(.42,.59,.85)
+ const layers=new Map()
+ for(const [m,parts] of groups){
+   if(m.transparent||/Galvanizado|Peldano|Hojas|Vidrio|Vinilo|Marca_|Rotulo/.test(m.name))continue
+   const color=m.color.clone().multiplyScalar(.52)
+   if(/Policarbonato/.test(m.name))color.setRGB(9.2,10.4,12.5)
+   else if(/LED|led_techo/.test(m.name))color.setRGB(4.5,4.2,3.8)
+   else if(m.name==='Hormigon_pulido')color.setRGB(.26,.225,.195)
+   else if(m.name==='Panel_sandwich_blanco')color.setRGB(.47,.47,.46)
+   const key=color.r>1?2:color.r>.26?1:0
+   if(!layers.has(key))layers.set(key,[])
+   const list=layers.get(key)
+   for(const g of parts){
+     if(g.index.count>30000)continue
+     const proxy=new T.BufferGeometry(),pos=g.attributes.position
+     proxy.setAttribute('position',pos)
+     proxy.setIndex(g.index)
+     const rgb=new Float32Array(pos.count*3)
+     for(let i=0;i<pos.count;i++)color.toArray(rgb,i*3)
+     proxy.setAttribute('color',new T.BufferAttribute(rgb,3))
+     list.push(proxy)
+   }
+ }
+ for(const list of layers.values()){
+   if(list.length)probe.add(new T.Mesh(mergeGeometries(list),new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
+ }
+ const target=factory.fromScene(probe,0,.1,60,{position:new V(-2.2,2.2,-4),size:128})
+ for(const o of probe.children){o.geometry.dispose();o.material.dispose()}
+ factory.dispose()
+ return target.texture
+}
+
+
 async function start(){
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(50,1,.04,90)
@@ -102,6 +200,27 @@ root.traverse(o=>{
  }
  groups.get(m).push(gg)
 })
+const contacts=floorContacts(groups)
+const contactAmount={value:.8}
+const reflection=steelEnvironment(renderer,groups)
+const metals=[]
+const correction={value:1}
+// Intersección del rayo reflejado con las paredes y el techo de la nave.
+function warehouseSpecular(shader){
+ shader.uniforms.warehouseMix=correction
+ const chunk=T.ShaderChunk.envmap_physical_pars_fragment.replace(
+   'vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );',
+   `
+   vec3 origin=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+   vec3 plane=mix(vec3(-15.,0.,-10.),vec3(15.,10.66,10.),step(vec3(0.),reflectVec));
+   vec3 distances=abs(plane-origin)/max(abs(reflectVec),vec3(.0001));
+   float travel=min(distances.x,min(distances.y,distances.z));
+   vec3 hit=origin+travel*reflectVec-vec3(-2.2,2.2,-4.);
+   reflectVec=mix(reflectVec,normalize(hit),warehouseMix);
+   vec4 envMapColor=textureCubeUV(envMap,envMapRotation*reflectVec,roughness);
+   `)
+ shader.fragmentShader='uniform float warehouseMix;\n'+shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',chunk)
+}
 // Los acabados sólidos comparten programa. Sus valores PBR se interpolan por pieza.
 const batches=new Map()
 const paint=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
@@ -129,16 +248,22 @@ for(const [m,parts] of groups){
  if(m.map)m.map.anisotropy=aniso
  if(glass){m.opacity=.19;m.transparent=true;m.depthWrite=false;m.color.set(0x779bb0);m.roughness=.15;m.metalness=.32}
  if(/Galvanizado|Acero_tornilleria|Aluminio/.test(n)){m.color.set(0xd6d9db);m.roughness=.32;m.metalness=.78;m.map=null}
+ if(/Galvanizado|Acero_tornilleria|Peldano_chapa/.test(n)){
+   metals.push(m)
+   m.envMap=reflection
+   m.onBeforeCompile=warehouseSpecular
+ }
  if(n==='Peldano_chapa'){
    m.normalMap=step;m.normalScale.set(.9,.9);m.roughness=.39
-   if(ao){m.aoMap=ao;m.aoMapIntensity=.8;m.roughnessMap=zinc;m.roughness=.85}
+   if(ao){m.aoMap=ao;m.aoMapIntensity=.8;m.roughnessMap=zinc;m.roughness=1.0}
  }
  if(!lite&&/Galvanizado/.test(n)){
    m.color.setRGB(.63,.65,.68);m.metalness=.88;m.roughness=.76;m.roughnessMap=zinc
-   m.bumpMap=zinc;m.bumpScale=.0006
+   m.bumpMap=zinc;m.bumpScale=.00022
    m.onBeforeCompile=shader=>{
+     warehouseSpecular(shader)
      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
-     '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor,.24,.62);diffuseColor.rgb*=1.22-.53*roughnessFactor;')
+     '#include <roughnessmap_fragment>\nroughnessFactor=clamp(.11+.80*roughnessFactor,.21,.53);diffuseColor.rgb*=1.37-1.10*roughnessFactor;')
    }
  }
  if(n==='Panel_sandwich_blanco'){m.color.set(0xe5e2dc);m.metalness=.10;m.roughness=.62
@@ -152,9 +277,12 @@ for(const [m,parts] of groups){
    if(rough){m.roughnessMap=rough;m.roughness=.84;m.metalness=0}
    m.onBeforeCompile=shader=>{
      shader.uniforms.marks={value:mask}
+     shader.uniforms.contactMap={value:contacts}
+     shader.uniforms.contactAmount=contactAmount
      shader.uniforms.worn={value:worn||floor}
      shader.vertexShader='varying vec2 tile;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\ntile=uv;')
-     shader.fragmentShader='uniform sampler2D worn; uniform sampler2D marks; varying vec2 tile;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec3 wear=texture2D(worn,(tile-.5)*vec2(5.1,3.4)).rgb;float mixWear=.36+.14*sin(tile.x*41.)*sin(tile.y*27.);diffuseColor.rgb=mix(diffuseColor.rgb,wear*.72,mixWear);vec2 paint=texture2D(marks,tile).rg; diffuseColor.rgb=mix(diffuseColor.rgb*(1.-paint.g*.75),vec3(.78,.45,.015),paint.r);')
+     shader.fragmentShader='uniform sampler2D contactMap; uniform float contactAmount; uniform sampler2D worn; uniform sampler2D marks; varying vec2 tile;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec3 wear=texture2D(worn,(tile-.5)*vec2(5.1,3.4)).rgb;float mixWear=.36+.14*sin(tile.x*41.)*sin(tile.y*27.);diffuseColor.rgb=mix(diffuseColor.rgb,wear*.72,mixWear);vec2 paint=texture2D(marks,tile).rg; diffuseColor.rgb=mix(diffuseColor.rgb*(1.-paint.g*.75),vec3(.78,.45,.015),paint.r);')
+       .replace('#include <opaque_fragment>', 'outgoingLight*=1.-contactAmount*texture2D(contactMap,tile).r;\n#include <opaque_fragment>')
    }
  }
  if(/LED_panel|Ofi_led/.test(n))leds.push(m)
@@ -195,6 +323,12 @@ function light(){
  const [power,az,alt,env,lamps,exp]=ids.map(i=>+$(i).value)
  sun.position.setFromSphericalCoords(30,(90-alt)*Math.PI/180,az*Math.PI/180).add(sun.target.position)
  sun.intensity=power;sun.color.set(alt<26?0xffbc7b:0xffe6ca)
+ contactAmount.value=$('contact').checked ? .8:0
+ correction.value=$('steel').checked?1:0
+ for(const m of metals){
+   m.envMap=correction.value?reflection:scene.environment
+   m.envMapIntensity=correction.value?env*.85+.021*power+.065*lamps:env*.9
+ }
  sky.intensity=env;scene.environmentIntensity=env*.9
  scene.background=new T.Color(0x9cbde1).multiplyScalar(env*.95+.02)
  bulbs.forEach((b,i)=>b.intensity=[32,25,40][i]*lamps)
