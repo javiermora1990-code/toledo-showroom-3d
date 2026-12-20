@@ -1,0 +1,273 @@
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+// Este estudio comparte las texturas originales, pero no la cámara ni los
+// materiales modificados por la iluminación interactiva de la nave.
+export function createInspection({T, root, renderer, scene}) {
+  const panel = document.createElement('section')
+  panel.id = 'inspection'
+  panel.hidden = true
+  panel.setAttribute('aria-label', 'Inspección del producto')
+  panel.innerHTML = `
+    <style>
+      #inspection{position:fixed;inset:0;touch-action:none;z-index:20;color:#fff;--gap:clamp(10px,2.2vw,24px)}
+      #inspection .orbit{position:absolute;inset:0;touch-action:none;cursor:grab}
+      #inspection .orbit:active{cursor:grabbing}
+      #inspection .itop,#inspection .ibar{position:absolute;display:flex;align-items:center;gap:8px;left:max(var(--gap),env(safe-area-inset-left));right:max(var(--gap),env(safe-area-inset-right));pointer-events:none}
+      #inspection .itop{top:max(12px,env(safe-area-inset-top));justify-content:space-between}
+      #inspection .ibar{bottom:max(14px,env(safe-area-inset-bottom));justify-content:center}
+      #inspection button,#inspection select{pointer-events:auto;touch-action:manipulation;color:#fff;background:#111e2eef;min-height:44px;font:600 14px Arial;cursor:pointer;border:1px solid #ffffff44;border-radius:12px;padding:0 12px}
+      #inspection select{max-width:42vw}
+      #inspection .iback{background:#ffcb35;color:#14202d;border-color:transparent}
+      #inspection .izoom{font-size:21px;padding:0;min-width:42px}
+      #inspection button:active{background:#ffe485;color:#14202d}
+      #inspection h2{margin:0;border-left:3px solid #ffcb35;padding-left:10px;font-size:clamp(14px,3vw,20px);line-height:1.15;text-shadow:0 1px 5px #101b2c}
+      #inspection small{letter-spacing:1.4px;font-size:9px;color:#c4d2e0}
+      #inspection .itip{position:absolute;bottom:calc(68px + env(safe-area-inset-bottom));width:100%;margin:0;text-align:center;pointer-events:none;font-size:12px;line-height:1.5;color:#e4edf6;text-shadow:0 1px 4px #0e1624;transition:opacity .25s}
+      @media(max-height:500px){#inspection .itip{display:none}#inspection .ibar{bottom:max(6px,env(safe-area-inset-bottom))}#inspection .itop{top:max(6px,env(safe-area-inset-top))}}
+      @media(max-width:380px){#inspection .ibar{gap:4px}#inspection select{max-width:37vw;padding:0 4px}#inspection button{font-size:12px;padding:0 8px}#inspection .izoom{min-width:37px}}
+    </style>
+    <div class="orbit" aria-label="Arrastra para girar y pellizca para acercar"></div>
+    <div class="itop">
+      <h2><small>PROTECCIONES TOLEDO</small><span></span></h2>
+      <button class="iback" type="button">← Volver a la nave</button>
+    </div>
+    <p class="itip">Arrastra para girar · Usa dos dedos para acercar o desplazar</p>
+    <div class="ibar">
+      <select aria-label="Vista de producto"></select>
+      <button class="izoom" type="button" aria-label="Alejar">−</button>
+      <button class="izoom" type="button" aria-label="Acercar">+</button>
+      <button class="ifit" type="button">Centrar</button>
+    </div>`
+  document.body.append(panel)
+  const find = sel => panel.querySelector(sel)
+  const view = find('select'), surface = find('.orbit'), tip = find('.itip')
+  const V = T.Vector3
+  const camera = new T.PerspectiveCamera(36,1,.012,110)
+  const studio = new T.Scene()
+  studio.environment = scene.environment
+  studio.environmentIntensity = .95
+  const backdrop = document.createElement('canvas')
+  backdrop.width = backdrop.height = 512
+  const ctx = backdrop.getContext('2d')
+  const gradient = ctx.createRadialGradient(264,278,5,256,245,346)
+  gradient.addColorStop(0,'#506478')
+  gradient.addColorStop(.68,'#273b50')
+  gradient.addColorStop(1,'#101e31')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0,0,512,512)
+  studio.background = new T.CanvasTexture(backdrop)
+  studio.background.colorSpace = T.SRGBColorSpace
+
+  const key = new T.DirectionalLight(0xfff1de,3.2)
+  key.position.set(-5,9,5)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024,1024)
+  key.shadow.normalBias = .006
+  key.shadow.bias = -.00012
+  const edge = new T.DirectionalLight(0xc9e6ff,3.7)
+  edge.position.set(3,5,-4)
+  studio.add(key,edge,new T.HemisphereLight(0xf6fbff,0xd4e1f3,.65))
+  const floor = new T.Mesh(new T.PlaneGeometry(38,38),new T.ShadowMaterial({opacity:.32,depthWrite:false}))
+  floor.rotation.x = -Math.PI/2
+  floor.receiveShadow = true
+  studio.add(floor)
+
+  let model, controls, presets, kind, dirty, shadowDirty, timer, lastFocus
+  const vector = (x,y,z) => new V(x,y,z)
+  function prepare(source) {
+    source.updateWorldMatrix(true,true)
+    const center = new T.Box3().setFromObject(source,true).getCenter(new V())
+    const batches = new Map(), group = new T.Group(), parts = []
+    source.traverse(o=>{
+      if(!o.isMesh) return
+      const g = o.geometry, p = g.attributes.position, m = o.material
+      // Descuantificar antes de aplicar la transformación mundial del GLB ligero.
+      const geo = new T.BufferGeometry()
+      for(const name of ['position','normal','uv']){
+        const attr = g.attributes[name], k = name==='uv'?2:3
+        const dest = new T.BufferAttribute(new Float32Array(p.count*k),k)
+        if(attr)for(let i=0;i<p.count;i++){
+          if(k===2) dest.setXY(i,attr.getX(i),attr.getY(i))
+          else dest.setXYZ(i,attr.getX(i),attr.getY(i),attr.getZ(i))
+        }
+        geo.setAttribute(name,dest)
+      }
+      geo.setIndex(g.index?g.index.clone():new T.BufferAttribute(Uint32Array.from({length:p.count},(_,i)=>i),1))
+      if(o.matrixWorld.determinant()<0){
+        const idx=geo.index.array
+        for(let i=0;i<idx.length;i+=3)[idx[i],idx[i+1]]=[idx[i+1],idx[i]]
+      }
+      geo.applyMatrix4(o.matrixWorld)
+      if(!g.attributes.normal)geo.computeVertexNormals()
+      if(/Galvanizado/.test(m.name)){
+        const {position:v,normal:n,uv} = geo.attributes
+        for(let i=0;i<v.count;i++){
+          const x=Math.abs(n.getX(i)), y=Math.abs(n.getY(i)), z=Math.abs(n.getZ(i))
+          uv.setXY(i,1.8*(x>z&&x>y?v.getZ(i):v.getX(i)),1.8*(y>x&&y>z?v.getZ(i):v.getY(i)))
+        }
+      }
+      geo.translate(-center.x,-center.y,-center.z)
+      geo.computeBoundingBox()
+      parts.push({name:o.name,box:geo.boundingBox})
+      if(!batches.has(m))batches.set(m,[])
+      batches.get(m).push(geo)
+    })
+    for(const [src,list] of batches){
+      const mat = src.clone()
+      mat.envMap = null
+      mat.envMapIntensity = 1
+      if(/Galvanizado/.test(src.name)){
+        mat.color.setRGB(.63,.67,.71)
+        mat.metalness=.87
+        mat.roughness=mat.roughnessMap?1:.34
+        mat.onBeforeCompile=shader=>{
+          shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+            '#include <roughnessmap_fragment>\nroughnessFactor=clamp(.10+.80*roughnessFactor,.24,.53); diffuseColor.rgb*=1.34-roughnessFactor;')
+        }
+      }
+      const mesh=new T.Mesh(mergeGeometries(list),mat)
+      mesh.castShadow=mesh.receiveShadow=true
+      group.add(mesh)
+    }
+    const bounds=new T.Box3().setFromObject(group)
+    floor.position.y=bounds.min.y-.003
+    const radius=bounds.getSize(new V()).length()*.53
+    Object.assign(key.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.1,far:24})
+    key.shadow.camera.updateProjectionMatrix()
+    const anchor=(prefix,offset=null)=>{
+      const part=parts.find(p=>p.name.startsWith(prefix))
+      const point=part?part.box.getCenter(new V()):new V()
+      if(offset)point.add(offset)
+      return point
+    }
+    const ladder=kind==='escalera'
+    presets=[
+      ['Conjunto',new V(),vector(-.7,.32,1)],
+      ['Perfil',new V(),vector(0,.01,1)],
+      ['Peldaños',anchor(ladder?'Peldano_03':'Peldano_01'),vector(-1,.85,.15),1.48],
+      ...(ladder?[['Empalme',anchor('Empalme_zanca_01',vector(-.1,.025,0)),vector(-.23,.12,1),.6]]
+                 :[['Barandilla',anchor('Poste_barandilla_01'),vector(-.55,.27,1),1.74]]),
+      ['Apoyo inferior',anchor('Pie_inferior_L'),vector(-.8,.56,1),.86],
+      ['Apoyo superior',anchor('Apoyo_superior_01'),vector(.68,.65,1),.91]
+    ]
+    view.replaceChildren(...presets.map(([label],i)=>new Option(label,i)))
+    return {group,parts,radius}
+  }
+  function frame(){
+    if(!model)return
+    const [,point,direction,span]=presets[view.selectedIndex]
+    const axis=direction.clone().normalize()
+    const right=new V().crossVectors(camera.up,axis).normalize()
+    const up=new V().crossVectors(axis,right)
+    const tan=Math.tan(camera.fov*Math.PI/360)
+    const height=surface.clientHeight, width=surface.clientWidth
+    const safeHeight=Math.max(.4,1-(find('.itop').getBoundingClientRect().bottom+height-find('.ibar').getBoundingClientRect().top+24)/height)
+    const tx=tan*camera.aspect*.88, ty=tan*safeHeight
+    let dist=span?span/(2*Math.min(tx,ty)):0
+    if(!span){
+      // Encuadrar con las cajas individuales, no con la enorme caja vacía de una diagonal.
+      const v=new V()
+      for(const {box} of model.parts)for(let i=0;i<8;i++){
+        v.set((i&1?box.max:box.min).x,(i&2?box.max:box.min).y,(i&4?box.max:box.min).z).sub(point)
+        dist=Math.max(dist,v.dot(axis)+Math.max(Math.abs(v.dot(right))/tx,Math.abs(v.dot(up))/ty))
+      }
+    }
+    controls.target.copy(point)
+    controls.maxDistance=Math.max(50,dist*1.6)
+    camera.position.copy(point).addScaledVector(axis,dist*1.025)
+    controls.update()
+    dirty=true
+  }
+  function zoom(factor){
+    if(!model)return
+    const delta=camera.position.clone().sub(controls.target)
+    camera.position.copy(controls.target).add(delta.setLength(T.MathUtils.clamp(delta.length()*factor,controls.minDistance,controls.maxDistance)))
+    controls.update()
+    dirty=true
+  }
+  function resize(){
+    if(!model)return
+    camera.aspect=surface.clientWidth/Math.max(1,surface.clientHeight)
+    camera.updateProjectionMatrix()
+    frame()
+  }
+  function release(){
+    controls.dispose()
+    studio.remove(model.group)
+    for(const mesh of model.group.children){
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    model=null
+    controls=null
+    clearTimeout(timer)
+  }
+  function keys(e){
+    if(!model)return
+    if(e.key==='Escape')close()
+    else if(e.key==='+'||e.key==='=')zoom(.8)
+    else if(e.key==='-')zoom(1.25)
+    else if(e.key==='0')reset()
+  }
+  function open(product){
+    const src=root.getObjectByName(product==='escalera'?'Escalera_12mas9':'Pasarela_9')
+    if(!src)throw new Error('Producto ausente: '+product)
+    if(model)release()
+    else lastFocus=document.activeElement
+    kind=product
+    model=prepare(src)
+    studio.add(model.group)
+    find('h2 span').textContent=kind==='escalera'?'Escalera 12 + 9':'Pasarela de 9 peldaños'
+    panel.hidden=false
+    controls=new OrbitControls(camera,surface)
+    controls.minDistance=.12
+    controls.minPolarAngle=.02
+    controls.maxPolarAngle=Math.PI-.02
+    controls.rotateSpeed=.75
+    controls.zoomSpeed=1.15
+    controls.maxTargetRadius=model.radius*1.1
+    controls.addEventListener('change',()=>{dirty=true})
+    tip.style.opacity=1
+    timer=setTimeout(()=>{tip.style.opacity=0},3700)
+    controls.addEventListener('start',()=>{tip.style.opacity=0})
+    shadowDirty=true
+    resize()
+    window.addEventListener('keydown',keys)
+    document.dispatchEvent(new Event('inspectionchange'))
+    find('.iback').focus({preventScroll:true})
+  }
+  function close(){
+    if(!model)return
+    release()
+    panel.hidden=true
+    window.removeEventListener('keydown',keys)
+    document.dispatchEvent(new Event('inspectionchange'))
+    lastFocus?.focus?.({preventScroll:true})
+  }
+  function render(){
+    if(!model||!dirty)return
+    const shadow=renderer.shadowMap, update=shadow.needsUpdate, auto=shadow.autoUpdate
+    const exposure=renderer.toneMappingExposure
+    try{
+      shadow.autoUpdate=false
+      shadow.needsUpdate=shadowDirty
+      renderer.toneMappingExposure=1
+      renderer.render(studio,camera)
+      shadowDirty=false
+      dirty=false
+    }finally{
+      renderer.toneMappingExposure=exposure
+      shadow.needsUpdate=update
+      shadow.autoUpdate=auto
+    }
+  }
+  function reset(){view.selectedIndex=0;frame()}
+  view.onchange=frame
+  find('.iback').onclick=close
+  find('.ifit').onclick=reset
+  const buttons=panel.querySelectorAll('.izoom')
+  buttons[0].onclick=()=>zoom(1.25)
+  buttons[1].onclick=()=>zoom(.8)
+  return {get active(){return !!model},open,close,resize,render}
+}

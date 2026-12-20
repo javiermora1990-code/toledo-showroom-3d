@@ -1,3 +1,4 @@
+import {createInspection} from './inspeccion.js'
 import {createWalker,officeDoor} from './navegacion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -125,7 +126,7 @@ const bulbs=[[3,3.8,-5],[6,7.8,-6],[-2,5,-1]].map(([x,y,z])=>{
  const l=new T.PointLight(0xffe6c6,10,9,2);l.position.set(x,y,z);scene.add(l);return l
 })
 const lite=new URLSearchParams(location.search).has('lite')
-let quality=1,scale=1
+let quality=1,scale=1,inspection=null
 const maxShadow=Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE))
 function resolution(){
  const ratio=quality===2?devicePixelRatio:Math.min(devicePixelRatio*(quality===0 ? .7:1),Math.sqrt((quality===0?420000:950000)/(innerWidth*innerHeight)))
@@ -139,6 +140,7 @@ function size(){
  resolution()
  const w=[1024,2048, Math.min(4096,maxShadow)][quality]
  if(sun.shadow.mapSize.x!==w){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(w,w);renderer.shadowMap.needsUpdate=true}
+ if(inspection?.active)inspection.resize()
  $('quality').textContent=['Fluido','Equilibrado','Original'][quality]
 }
 onresize=size;size()
@@ -404,6 +406,13 @@ for(const [m,parts] of groups){
 for(const block of batches.values())addStatic(block,paint)
 batches.clear()
 groups.clear()
+// La nave dibujada ya tiene sus propios lotes. Conservamos únicamente los dos
+// conjuntos originales para la inspección, sin solicitar otro GLB.
+const productSource=new T.Group()
+for(const name of ['Escalera_12mas9','Pasarela_9']){
+ const item=root.getObjectByName(name)
+ if(item)productSource.attach(item)
+}
 const ids=['sun','az','alt','env','lamps','exp']
 let shadowPose=''
 function light(){
@@ -450,7 +459,7 @@ function view(){
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
  walker.preset($('view').selectedIndex)
 }
-$('view').onchange=view;canvas.ondblclick=view;view()
+$('view').onchange=view;canvas.ondblclick=()=>{if(!inspection?.active)view()};view()
 let jx=0,jy=0,pointer=null,touchStart=null,padId=null
 let tipTimer
 function tip(){
@@ -480,7 +489,7 @@ pad.onpointerdown=e=>{
 pad.onpointermove=e=>{if(padId===e.pointerId)joy(e)}
 pad.onlostpointercapture=e=>{if(e.pointerId===padId)releasePad()}
 canvas.onpointerdown=e=>{
- if(pointer||e.button!==0)return
+ if(inspection?.active||pointer||e.button!==0)return
  canvas.setPointerCapture(e.pointerId);pointer=e
  touchStart=$('panel').hidden&&padId===null?e:null
  $('panel').hidden=true;$('hint').hidden=true
@@ -497,8 +506,9 @@ canvas.onpointerup=e=>{
    walker.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
 }
 canvas.onlostpointercapture=e=>{if(e.pointerId===pointer?.pointerId)touchStart=pointer=null}
-canvas.onwheel=e=>{if(!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
+canvas.onwheel=e=>{if(!inspection?.active&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
 onkeydown=e=>{
+ if(inspection?.active)return
  if(e.target.matches('input,select')&&e.code.startsWith('Arrow'))return
  keys.add(e.code)
  if(e.code==='Escape'){$('panel').hidden=true;walker.cancel()}
@@ -531,9 +541,50 @@ function adapt(t,delta){
  if(slow>=2&&scale>.8){scale=Math.max(.8,scale-.1);slow=0;resolution()}
  else if(fast>=4&&scale<1){scale=Math.min(1,scale+.1);fast=0;resolution()}
 }
+// El estudio usa otra cámara. Suspender también la ruta al tocar el suelo y el joystick.
+let launcher=null
+function openStudy(button){
+ if(inspection?.active)return
+ launcher=button
+ if(!inspection)inspection=createInspection({T,root:productSource,renderer,scene,cam})
+ inspection.open(button.dataset.inspect)
+}
+for(const button of $('products').querySelectorAll('button')){
+ const name=button.dataset.inspect==='escalera'?'Escalera_12mas9':'Pasarela_9'
+ button.disabled=!productSource.getObjectByName(name)
+ button.onclick=()=>openStudy(button)
+}
+document.addEventListener('inspectionchange',()=>{
+ const active=inspection.active
+ clearTimeout(tipTimer)
+ $('hint').hidden=true
+ $('panel').hidden=true
+ $('showroomHud').hidden=active
+ document.body.classList.toggle('inspecting',active)
+ keys.clear()
+ releasePad()
+ pointer=touchStart=null
+ walker.cancel()
+ movingUntil=slow=fast=sampleTime=samples=frames=0
+ last=since=performance.now()
+ if(scale!==1){scale=1;resolution()}
+ if(!active){
+   launcher?.focus({preventScroll:true})
+   $('fps').textContent='— FPS'
+   renderer.shadowMap.needsUpdate=true
+ }
+})
+$('products').hidden=false
 function draw(t){
+ if(inspection?.active){
+   const dt=Math.max(0,Math.min(.06,(t-last)/1000))
+   last=t
+   inspection.render(dt)
+   requestAnimationFrame(draw)
+   return
+ }
  adapt(t,t-last)
- const dt=Math.min(.06,(t-last)/1000);last=t
+ const dt=Math.max(0,Math.min(.06,(t-last)/1000));last=t
  const right=jx+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
  const forward=-jy+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
  if(!walker.walking){
