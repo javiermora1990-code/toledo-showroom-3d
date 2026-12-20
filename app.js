@@ -1,5 +1,6 @@
 import {createInspection} from './inspeccion.js'
-import {createManual,createManualLabel} from './manual.js'
+import {createManual} from './manual.js'
+import {createMonitor} from './monitor.js'
 import {createPlans} from './planos.js'
 import {createDesk} from './mesa.js'
 import {createWalker,officeDoor} from './navegacion.js'
@@ -184,6 +185,18 @@ for(const name of ['Estabilizador_pata_01','Estabilizador_pata_02']){
    .multiply(new T.Matrix4().makeTranslation(-1.4384,-1.424,0)))
 }
 root.updateMatrixWorld(true)
+// Se retira el carro que tapaba el banco del monitor. Su cuerpo comparte malla con el
+// otro carro, y sus tiradores, con la estructura de los bancos.
+for(const name of ['Carros_y_soportes','Bancos_estructura']){
+ const o=root.getObjectByName(name),{geometry}=o,kept=[],v=new V()
+ const index=geometry.index.array,p=geometry.attributes.position
+ for(let i=0;i<index.length;i+=3){
+   o.localToWorld(v.fromBufferAttribute(p,index[i]))
+   if(v.x>3.4||v.z<-3.03)kept.push(index[i],index[i+1],index[i+2])
+ }
+ geometry.setIndex(kept)
+}
+let display
 const door=officeDoor(scene)
 const walker=createWalker(root,cam,door)
 root.traverse(o=>{
@@ -216,6 +229,7 @@ root.traverse(o=>{
    const v=gg.attributes.position
    for(let i=0;i<v.count;i++)gg.attributes.uv.setXY(i,v.getX(i)/30+.5,.5-v.getZ(i)/20)
  }
+ if(n==='PC_pantalla_demo'){display=gg;return}
  if(!door.separate(o,gg,m))groups.get(m).push(gg)
 })
 const contacts=floorContacts(groups)
@@ -428,7 +442,10 @@ for(const name of ['Escalera_12mas9','Pasarela_9']){
 }
 const plans=createPlans()
 const desk=createDesk({T,root,cam,walker,plans,hud:$('showroomHud')})
-const build=createManualLabel({cam,walker,hud:$('showroomHud'),open:()=>openManual($('build'))})
+const monitor=createMonitor({geometry:display,scene,cam,walker,hud:$('showroomHud'),blocked:desk.blocked,open:openManual})
+// Mesa y monitor comparten trato: llevan la cámara al abrirse y ceden ante cualquier gesto.
+const busy=()=>desk.busy||monitor.busy
+const settle=()=>{desk.cancel();monitor.cancel()}
 const ids=['sun','az','alt','env','lamps','exp']
 let shadowPose=''
 function light(){
@@ -467,7 +484,7 @@ $('lights').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('hint').hidden=t
 const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5],[-6.9,1.6,-8.2]]
 cam.rotation.order='YXZ'
 function view(){
- desk.cancel()
+ settle()
  walker.cancel()
  const [x,y,z,w,a,b,c]=views[$('view').selectedIndex]
  cam.position.set(x,y,z)
@@ -477,7 +494,7 @@ function view(){
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
  walker.preset($('view').selectedIndex)
 }
-$('view').onchange=view;canvas.ondblclick=()=>{if(!study()&&!desk.busy)view()};view()
+$('view').onchange=view;canvas.ondblclick=()=>{if(!study()&&!busy())view()};view()
 let jx=0,jy=0,pointer=null,touchStart=null,padId=null
 let tipTimer
 function tip(){
@@ -487,7 +504,7 @@ function tip(){
  tipTimer=setTimeout(()=>$('hint').hidden=true,4200)
 }
 $('mode').onclick=()=>{
- desk.cancel()
+ settle()
  walker.toggle()
  $('mode').textContent=walker.walking?'A pie':'Libre'
  $('mode').title=walker.walking?'Cambiar a cámara libre':'Caminar con colisiones'
@@ -503,43 +520,43 @@ function releasePad(){
 }
 pad.onpointerdown=e=>{
  if(padId!==null)return
- padId=e.pointerId;pad.setPointerCapture(padId);desk.cancel();walker.cancel();joy(e)
+ padId=e.pointerId;pad.setPointerCapture(padId);settle();walker.cancel();joy(e)
 }
 pad.onpointermove=e=>{if(padId===e.pointerId)joy(e)}
 pad.onlostpointercapture=e=>{if(e.pointerId===padId)releasePad()}
 canvas.onpointerdown=e=>{
- if(study()||desk.busy||pointer||e.button!==0)return
+ if(study()||busy()||pointer||e.button!==0)return
  canvas.setPointerCapture(e.pointerId);pointer=e
  touchStart=$('panel').hidden&&padId===null?e:null
  $('panel').hidden=true;$('hint').hidden=true
 }
 canvas.onpointermove=e=>{
- if(pointer?.pointerId!==e.pointerId||desk.busy)return
+ if(pointer?.pointerId!==e.pointerId||busy())return
  if(touchStart&&Math.hypot(e.clientX-touchStart.clientX,e.clientY-touchStart.clientY)<=5)return
- touchStart=null;desk.cancel();walker.look()
+ touchStart=null;settle();walker.look()
  cam.rotation.y-=(e.clientX-pointer.clientX)*.004
  cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-(e.clientY-pointer.clientY)*.004,-1.48,1.48);pointer=e
 }
 canvas.onpointerup=e=>{
- if(e.pointerId===touchStart?.pointerId&&e.timeStamp-touchStart.timeStamp<400&&padId===null&&!desk.busy){
+ if(e.pointerId===touchStart?.pointerId&&e.timeStamp-touchStart.timeStamp<400&&padId===null&&!busy()){
    const x=e.clientX/innerWidth*2-1,y=1-e.clientY/innerHeight*2
-   desk.cancel()
-   if(!desk.tap(x,y))walker.tap(x,y)
+   settle()
+   if(!desk.tap(x,y)&&!monitor.tap(x,y))walker.tap(x,y)
  }
 }
 canvas.onlostpointercapture=e=>{if(e.pointerId===pointer?.pointerId)touchStart=pointer=null}
-canvas.onwheel=e=>{if(!study()&&!desk.busy&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
+canvas.onwheel=e=>{if(!study()&&!busy()&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
 onkeydown=e=>{
- if(study()||desk.busy)return
+ if(study()||busy())return
  if(e.target.matches('input,select')&&e.code.startsWith('Arrow'))return
  keys.add(e.code)
  if(e.code==='Escape'){$('panel').hidden=true;walker.cancel()}
- if(e.code==='KeyE'&&!e.repeat&&!e.target.matches('input,select')&&(desk.open()||build.open()))keys.clear()
+ if(e.code==='KeyE'&&!e.repeat&&!e.target.matches('input,select')&&(desk.open()||monitor.open()))keys.clear()
  if(e.code==='KeyR')view()
  if(e.code==='KeyV'&&!e.repeat)$('mode').click()
 }
 onkeyup=e=>keys.delete(e.code)
-onblur=()=>{keys.clear();releasePad();desk.cancel();walker.cancel();pointer=touchStart=null}
+onblur=()=>{keys.clear();releasePad();settle();walker.cancel();pointer=touchStart=null}
 const lower=new V(-14.65,.3,-9.6),upper=new V(14.65,9.3,9.6)
 let last=performance.now(),since=last,frames=0
 // Durante el movimiento se regula únicamente la resolución interna de Equilibrado.
@@ -567,15 +584,15 @@ function adapt(t,delta){
 // El estudio usa otra cámara. Suspender también la ruta al tocar el suelo y el joystick.
 let launcher=null
 function openStudy(button){
- if(inspection?.active||desk.busy)return
- desk.cancel()
+ if(inspection?.active||busy())return
+ settle()
  launcher=button
  if(!inspection)inspection=createInspection({T,root:productSource,renderer,onManual:()=>openManual(launcher),onPlans:kind=>plans.open(kind==='escalera'?'107':'101')})
  inspection.open(button.dataset.inspect)
 }
 function openManual(button){
  if(manual?.active||desk.busy)return
- desk.cancel()
+ settle()
  launcher=button
  if(!manual)manual=createManual({root:productSource,renderer,inspection:()=>inspection})
  manual.open()
@@ -636,12 +653,12 @@ function draw(t){
  const dt=Math.max(0,Math.min(.06,(t-last)/1000));last=t
  const right=jx+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
  const forward=-jy+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
- if(desk.move()){
+ if(desk.move()||monitor.move()){
    renderer.render(scene,cam)
    requestAnimationFrame(draw)
    return
  }
- if(right||forward)desk.cancel()
+ if(right||forward)settle()
  if(!walker.walking){
    cam.translateZ(-forward*dt*3)
    cam.translateX(right*dt*3)
@@ -649,7 +666,7 @@ function draw(t){
  }
  walker.step(dt,right,forward)
  desk.update(dt)
- build.update()
+ monitor.update(dt)
  renderer.render(scene,cam)
  frames++
  if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}

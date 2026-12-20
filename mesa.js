@@ -137,5 +137,5 @@ export function createDesk({T,root,cam,walker,plans,hud}){
    return true
  }
  label.onclick=open
- return {move,update,tap,open,cancel(){approach=false},get busy(){return !!motion||!!saved}}
+ return {move,update,tap,open,blocked,cancel(){approach=false},get busy(){return !!motion||!!saved}}
 }
