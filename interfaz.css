@@ -16,8 +16,6 @@
 #explore .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 #showroomHud #explore [data-go]{background:#ffffff09;box-shadow:none;border:1px solid #ffffff1a;height:68px;justify-content:start;padding:0 12px;text-align:left;gap:12px}
 #showroomHud #explore [data-go] svg{color:var(--accent);width:26px;height:26px;flex-shrink:0}
-#explore em{display:block;font:12px Montserrat,Arial;color:#c1cad5;margin-top:3px}
-#explore h3{margin:21px 0 10px;font:600 11px Montserrat,Arial;text-transform:uppercase;letter-spacing:1.7px;color:#c1cad5}
 #explore .views{display:flex;gap:6px}
 #showroomHud #explore .views button{flex:1;justify-content:center;height:44px;padding:0 4px;font-size:13px}
 #showroomHud #explore [data-go]:is(:focus-visible,:hover),#showroomHud #panel button.on{border-color:var(--accent);background:#ffcb351a}
@@ -38,16 +36,13 @@ summary{cursor:pointer;padding:9px 0}
 #showroomHud #pad{bottom:calc(20px + env(safe-area-inset-bottom));left:max(16px,env(safe-area-inset-left));width:86px;height:86px}
 #launch .ui:last-child{display:none}
 }
-@media(max-width:350px){#showroomHud #explore [data-go] svg{display:none}#showroomHud #pad{width:74px;height:74px}}
-@media(max-height:440px){#showroomHud #explore [data-go]{height:54px}#explore h3{margin:12px 0 7px}}
-@media(max-height:380px){#explore h3{margin:10px 0 6px}#showroomHud #explore [data-go]{height:54px}}
-@media (orientation:portrait) and (max-width:540px){
+@media(max-width:350px){#showroomHud #pad{width:74px;height:74px}}
  #showroomHud #explore{width:min(90vw,438px);padding:12px;border-radius:16px}
- #explore :is(h3,em,.detail){display:none}
  #explore .grid{gap:6px}
  #explore .views{border-top:1px solid #ffffff24;margin-top:8px;padding-top:8px}
  #showroomHud #explore .grid [data-go]{height:clamp(44px,6dvh,50px);padding:0 10px;gap:8px}
  #showroomHud #explore .grid [data-go] svg{display:block;width:20px}
+@media(max-width:540px),(max-height:500px){
  #showroomHud #launch{height:44px;font-size:13px;gap:6px;padding:0 11px}
  #showroomHud #launch .ui:first-child{width:18px}
 }

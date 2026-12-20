@@ -44,7 +44,7 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
  #panel .qualityRow{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 
 
- </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"><link rel="stylesheet" href="interfaz.css?v=2"></head>
+ </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"><link rel="stylesheet" href="interfaz.css?v=3"></head>
 <body><canvas></canvas><div id="cover">
 <main>
 <img class="brand" src="marca-portada.png" alt="Protecciones Toledo">
@@ -69,12 +69,11 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 <footer><button id="launch" aria-expanded="false" aria-controls="explore"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Explorar<svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></footer>
 <section hidden id="explore" aria-label="Explorar">
  <div class="grid">
-  <button data-go="1"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21h5v-4h5v-4h5V9h5M3 16V11L20 2v7M11 7v7"/></svg><span>Escalera<em>Vista 360°</em></span></button>
-  <button data-go="2"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16h20v2H2zM4 16V5h16v11M4 10h16M12 5v11M5 18v2m14-2v2"/></svg><span>Pasarela<em>Vista 360°</em></span></button>
-  <button data-go="4"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM11 4v9H3m12 7v-8h6"/></svg><span>Planos<span class="detail"> técnicos</span><em>Mesa de trabajo</em></span></button>
-  <button data-go="5"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10"/></svg><span>Ensamble<span class="detail"> 3D</span><em>Oficina superior</em></span></button>
+  <button data-go="1"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21h5v-4h5v-4h5V9h5M3 16V11L20 2v7M11 7v7"/></svg><span>Escalera</span></button>
+  <button data-go="2"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16h20v2H2zM4 16V5h16v11M4 10h16M12 5v11M5 18v2m14-2v2"/></svg><span>Pasarela</span></button>
+  <button data-go="4"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM11 4v9H3m12 7v-8h6"/></svg><span>Planos</span></button>
+  <button data-go="5"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10"/></svg><span>Ensamble</span></button>
  </div>
- <h3>Vistas de la nave</h3>
  <div class="views"><button data-go="0">Vista general</button><button data-go="3">Vista superior</button></div>
 </section>
 <section id="panel" class="glass" hidden><div class="qualityRow">Calidad gráfica<button id="quality">Equilibrado</button></div><label>Usar hora del dispositivo<input id="localTime" type="checkbox" checked></label><div class="row"><button id="day">Día</button><button id="gold">Tarde</button><button id="night">Noche</button></div>
