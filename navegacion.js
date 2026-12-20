@@ -103,14 +103,13 @@ export function createWalker(root,cam,door){
  function preset(i){
    guided=i===1||i===3
    if(!walk)return
-   const pos=[[-9.2,2.2],[-5.9,axis],[-6.97,-4.16],[1.38,axis],[4.15,-4.05],[-6.8,-7.98],[4.1,-5.55]][i]
-   place(...pos,i===3||i===4||i===6?upper:lower)
+   const pos=[[-9.2,2.2],[-5.9,axis],[-6.97,-4.16],[1.38,axis],[-6.8,-7.98],[4.1,-5.55]][i]
+   place(...pos,i===3||i===5?upper:lower)
    if(i===1)cam.lookAt(steps[0].x,.88,axis)
    if(i===2)cam.lookAt(-6.97,1.08,-6.37)
    if(i===3)cam.lookAt(-3.8,1.3,axis)
-   if(i===4)cam.lookAt(7.8,5.6,-7.2)
-   if(i===6)cam.lookAt(4.1,5.61,-7.2)
-   if(i===5)cam.lookAt(-6.8,cam.position.y+.06,-9.47)
+   if(i===5)cam.lookAt(4.1,5.61,-7.2)
+   if(i===4)cam.lookAt(-6.8,cam.position.y+.06,-9.47)
  }
  function toggle(){
    guided=false

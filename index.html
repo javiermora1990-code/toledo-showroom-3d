@@ -1,9 +1,8 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101820"><link rel="icon" href="data:,"><title>Protecciones Toledo · Nave 3D</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101821;color:white;font:14px Arial,sans-serif;user-select:none;overflow:hidden}canvas{position:fixed;inset:0;touch-action:none;width:100%;height:100%}header,footer,.row{display:flex;align-items:center;gap:8px}header,footer{position:fixed;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));pointer-events:none}header{top:max(15px,env(safe-area-inset-top))}footer{bottom:max(18px,env(safe-area-inset-bottom));justify-content:center}button,select,.glass,#pad{pointer-events:auto;touch-action:manipulation;background:#0d1826e8;border:1px solid #ffffff36;color:white;border-radius:12px;box-shadow:0 3px 14px #0002}button,select{font:bold 13px Arial;padding:0 14px;cursor:pointer;min-height:44px}button:active,button.on{background:#ffcb35;color:#121923}#brand{border-left:4px solid #ffc32a;padding-left:9px;font-weight:900;letter-spacing:1.5px;font-size:17px;line-height:1;text-shadow:0 1px 5px #000,0 1px 12px #000}small{display:block;font-size:9px;letter-spacing:1px;margin-bottom:3px}#fps{margin-left:auto;font:12px monospace;padding:10px}#full{font-size:21px;padding:0 12px}#lights{background:#ffca32;color:#171c24}#panel{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(330px,94vw);padding:16px;max-height:calc(100dvh - 95px);overflow:auto}#panel label{display:flex;align-items:center;justify-content:space-between;padding:6px 0;min-height:33px}input{accent-color:#ffc62b;width:53%}input[type=checkbox]{width:20px;height:20px}.row button{flex:1;padding:0 8px}#pad{position:fixed;left:max(25px,env(safe-area-inset-left));bottom:calc(90px + env(safe-area-inset-bottom));width:100px;height:100px;border-radius:100%;touch-action:none;background:#07142744;border:1px solid #fffa;display:grid;place-items:center}#dot{background:#ffcc40;border:2px solid #fff9;border-radius:100%;width:36px;height:36px;pointer-events:none}#hint,#loading{position:fixed;left:50%;top:48%;transform:translate(-50%,-50%);padding:18px;text-align:center;line-height:1.55;width:max-content;max-width:90vw;pointer-events:none}#hint{top:22%;padding:9px 14px;font-size:13px}#loading{border-top:3px solid #ffca32}#loading a{color:white;pointer-events:auto}#quality{font-size:12px}select{max-width:37vw;padding:0 7px}body:has(#panel:not([hidden])) #pad{display:none}
+*{box-sizing:border-box}body{margin:0;background:#101821;color:white;font:14px Arial,sans-serif;user-select:none;overflow:hidden}canvas{position:fixed;inset:0;touch-action:none;width:100%;height:100%}header,footer,.row{display:flex;align-items:center;gap:8px}header,footer{position:fixed;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));pointer-events:none}header{top:max(15px,env(safe-area-inset-top))}footer{bottom:max(18px,env(safe-area-inset-bottom));justify-content:center}button,select,.glass,#pad{pointer-events:auto;touch-action:manipulation;background:#0d1826e8;border:1px solid #ffffff36;color:white;border-radius:12px;box-shadow:0 3px 14px #0002}button,select{font:bold 13px Arial;padding:0 14px;cursor:pointer;min-height:44px}button:active,button.on{background:#ffcb35;color:#121923}#panel{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(330px,94vw);padding:16px;max-height:calc(100dvh - 95px);overflow:auto}#panel label{display:flex;align-items:center;justify-content:space-between;padding:6px 0;min-height:33px}input{accent-color:#ffc62b;width:53%}input[type=checkbox]{width:20px;height:20px}.row button{flex:1;padding:0 8px}#pad{position:fixed;left:max(25px,env(safe-area-inset-left));bottom:calc(90px + env(safe-area-inset-bottom));width:100px;height:100px;border-radius:100%;touch-action:none;background:#07142744;border:1px solid #fffa;display:grid;place-items:center}#dot{background:#ffcc40;border:2px solid #fff9;border-radius:100%;width:36px;height:36px;pointer-events:none}#hint,#loading{position:fixed;left:50%;top:48%;transform:translate(-50%,-50%);padding:18px;text-align:center;line-height:1.55;width:max-content;max-width:90vw;pointer-events:none}#hint{top:22%;padding:9px 14px;font-size:13px}#loading{border-top:3px solid #ffca32}#loading a{color:white;pointer-events:auto}#quality{font-size:12px}select{max-width:37vw;padding:0 7px}body:has(#panel:not([hidden])) #pad{display:none}
 @media(min-width:700px){#pad{bottom:28px}}@media(max-height:500px){#pad{bottom:20px;width:86px;height:86px}#panel{bottom:70px;max-height:calc(100dvh - 80px)}#hint{top:30%}}
-#mode{min-width:63px;padding:0 10px;color:#ffcf49}
 @media(max-width:390px){header,footer{left:8px;right:8px;gap:5px}#brand{font-size:14px;letter-spacing:1px}small{font-size:8px}#fps{padding:7px}#mode{min-width:52px;padding:0 6px}#full{padding:0 9px}footer button{padding:0 10px}}
 
 #products{
@@ -41,14 +40,11 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){:is(#desk,#build),:is(#desk,#build) *{transition:none}}
 #brand{margin-right:auto}#fps{display:none}
  @media(any-pointer:fine) and (not (any-pointer:coarse)){#pad{display:none}}
- #lights{display:flex;align-items:center;gap:8px;background:#0d1826ed;color:white}
- #lights svg{width:18px;height:18px;stroke:#ffcb35;fill:none;stroke-width:1.75;stroke-linecap:round}
- #lights[aria-expanded=true]{border-color:#ffcb35}
  #panel{z-index:5;background:#0d1826fa}
  #panel .qualityRow{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
- #view{max-width:54vw}
- @media(max-width:360px){#lights{padding:0 8px}}
- </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"></head>
+
+
+ </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"><link rel="stylesheet" href="interfaz.css?v=1"></head>
 <body><canvas></canvas><div id="cover">
 <main>
 <img class="brand" src="marca-portada.png" alt="Protecciones Toledo">
@@ -61,10 +57,29 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 <button class="enter" hidden>Entrar al showroom <span>→</span></button>
 </div></main>
 <dialog aria-label="Tráiler"><video preload="none" playsinline controls></video><button class="close" aria-label="Cerrar tráiler">×</button></dialog>
-</div><div id="showroomHud" hidden><header><div id="brand"><small>PROTECCIONES</small>TOLEDO</div><span class="glass" id="fps">— FPS</span><button id="mode" title="Cambiar a cámara libre">A pie</button><button id="full" aria-label="Pantalla completa">⛶</button></header>
+</div><div id="showroomHud" hidden>
+<header>
+ <img id="brand" alt="Protecciones Toledo" src="marca-portada.png">
+ <span id="fps" hidden></span>
+ <button id="mode" title="Cambiar a cámara libre">Primera persona</button>
+ <button id="lights" aria-label="Ajustes" title="Ajustes" aria-controls="panel" aria-expanded="false"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3M6 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></svg></button>
+ <button id="full" aria-label="Pantalla completa"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+</header>
 <div id="pad" aria-label="Mover cámara"><div id="dot"></div></div>
-<footer><select id="view" aria-label="Vistas y puntos de interés"><option selected>Vista general</option><optgroup label="Puntos de interés"><option>Escalera</option><option>Pasarela</option><option>Desde arriba</option><option>Oficina</option><option>Mesa de planos</option><option>Ensamble · Oficina</option></optgroup></select><button id="lights" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>Ajustes</button></footer>
-<section id="panel" class="glass" hidden><div class="qualityRow">Calidad gráfica<button id="quality">Equilibrado</button></div><div class="row"><button id="day">Día</button><button id="gold">Tarde</button><button id="night">Noche</button></div>
+<footer><button id="launch" aria-expanded="false" aria-controls="explore"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Explorar<svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></footer>
+<section hidden id="explore" aria-label="Explorar">
+ <h2>¿Dónde quieres ir?<button id="dismiss" aria-label="Cerrar"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
+ <div class="grid">
+  <button data-go="1"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21h5v-4h5v-4h5V9h5M3 16V11L20 2v7M11 7v7"/></svg><span>Escalera<em>Vista 360°</em></span></button>
+  <button data-go="2"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16h20v2H2zM4 16V5h16v11M4 10h16M12 5v11M5 18v2m14-2v2"/></svg><span>Pasarela<em>Vista 360°</em></span></button>
+  <button data-go="4"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM11 4v9H3m12 7v-8h6"/></svg><span>Planos<span class="detail"> técnicos</span><em>Mesa de trabajo</em></span></button>
+  <button data-go="5"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10"/></svg><span>Ensamble<span class="detail"> 3D</span><em>Oficina superior</em></span></button>
+ </div>
+ <h3>Vistas de la nave</h3>
+ <div class="views"><button data-go="0">Vista general</button><button data-go="3">Vista superior</button></div>
+</section>
+<section id="panel" class="glass" hidden><div class="qualityRow">Calidad gráfica<button id="quality">Equilibrado</button></div><label>Usar hora del dispositivo<input id="localTime" type="checkbox" checked></label><div class="row"><button id="day">Día</button><button id="gold">Tarde</button><button id="night">Noche</button></div>
+<details><summary>Iluminación avanzada</summary>
 <label>Intensidad solar<input id="sun" type="range" min="0" max="15" step=".1"></label>
 <label>Dirección<input id="az" type="range" min="-180" max="180"></label>
 <label>Altura solar<input id="alt" type="range" min="8" max="85"></label>
@@ -74,7 +89,7 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 <label>Exposición<input id="exp" type="range" min=".25" max="2.5" step=".05"></label>
 <label>Sombras<input id="shadow" type="checkbox" checked></label>
 <label>Reflejos del acero<input id="steel" type="checkbox" checked></label>
-<label>Sombras de contacto<input id="contact" type="checkbox" checked></label></section>
+<label>Sombras de contacto<input id="contact" type="checkbox" checked></label></details></section>
 <nav id="products" aria-label="Inspeccionar por separado" hidden>
 <button data-inspect="escalera" title="Inspeccionar la escalera en 3D">
  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h5v-4h5v-4h5V9h5M3 16V11L20 2v7M11 7v7"/></svg>
@@ -101,4 +116,4 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
  modal.onclose=()=>{movie.pause();movie.currentTime=0}
 }
 </script>
-<script type="module" src="./visor.js?v=puntos2"></script></body></html>
+<script type="module" src="./visor.js?v=1.0.0"></script></body></html>

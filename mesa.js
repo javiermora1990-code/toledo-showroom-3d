@@ -37,9 +37,9 @@ function createSign(T,scene){
    c.moveTo(278,164);c.lineTo(278,119);c.lineTo(334,119)
    c.stroke()
    c.fillStyle='#ffcb35';c.fillRect(410,188,1212,6)
-   c.fillStyle='#f6f5ee';c.font='bold 142px Arial, sans-serif'
-   c.scale(1212/c.measureText('PLANOS TÉCNICOS').width,1)
-   c.fillText('PLANOS TÉCNICOS',410/c.getTransform().a,161)
+   c.fillStyle='#f6f5ee';c.font='600 120px Montserrat'
+   c.font='600 '+120*1212/c.measureText('PLANOS TÉCNICOS').width+'px Montserrat'
+   c.fillText('PLANOS TÉCNICOS',410,161)
  })
  // Resplandor sobre la pared, sin sumar una luz dinámica a la nave.
  const glow=plate(2.88,.8,-.022,1152,320,c=>{

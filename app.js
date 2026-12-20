@@ -1,3 +1,4 @@
+import {setupInterface} from './interfaz.js'
 import {createProducts} from './productos.js'
 import {createInspection} from './inspeccion.js'
 import {createManual} from './manual.js'
@@ -505,6 +506,7 @@ for(const name of ['Escalera_12mas9','Pasarela_9']){
  if(item)productSource.attach(item)
 }
 const plans=createPlans()
+await document.fonts.load('600 120px Montserrat').catch(()=>{})
 const desk=createDesk({T,scene,root,cam,walker,plans,hud:$('showroomHud')})
 const monitor=createMonitor({geometry:display,scene,cam,walker,hud:$('showroomHud'),blocked:desk.blocked,open:openManual})
 const updateProducts=createProducts({cam,root,productSource,walker})
@@ -541,27 +543,55 @@ function light(){
    shadowPose=pose
  }
 }
-for(const [key,vals] of Object.entries({day:[9,-55,40,.34,.3,.92],gold:[6,-35,19,.24,.8,.95],night:[0,-55,40,.05,1.65,1.05]})){
- $(key).onclick=()=>{ids.forEach((id,i)=>$(id).value=vals[i]);light()}
+const phases={day:[9,-55,40,.34,.3,.92],gold:[6,-35,19,.24,.8,.95],night:[0,-55,40,.05,1.65,1.05]}
+const localTime=$('localTime')
+let phase
+function selectPhase(next){
+ phase=next
+ for(const key of Object.keys(phases)){
+   $(key).classList.toggle('on',key===next)
+   $(key).setAttribute('aria-pressed',String(key===next))
+ }
+ if(next)ids.forEach((id,i)=>$(id).value=phases[next][i])
+ light()
 }
-$('panel').oninput=light;$('day').click()
+function phaseAt(hour){return hour<7||hour>=20?'night':hour<17?'day':'gold'}
+function syncClock(){
+ if(!localTime.checked)return
+ const next=phaseAt(new Date().getHours())
+ if(next!==phase)selectPhase(next)
+}
+for(const key of Object.keys(phases))$(key).onclick=()=>{localTime.checked=false;selectPhase(key)}
+$('panel').oninput=e=>{
+ if(e.target===localTime)return syncClock()
+ if(ids.includes(e.target.id)){localTime.checked=false;selectPhase(null)}
+ else light()
+}
+syncClock()
+setInterval(syncClock,30000)
+document.addEventListener('visibilitychange',syncClock)
 new MutationObserver(()=>$('lights').setAttribute('aria-expanded',String(!$('panel').hidden))).observe($('panel'),{attributes:true,attributeFilter:['hidden']})
 $('lights').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('hint').hidden=true}
-const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5],[-6.8,1.62,-7.98],[4.1,6.15,-5.55]]
+const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[-6.8,1.62,-7.98],[4.1,6.15,-5.55]]
 cam.rotation.order='YXZ'
+let currentView=0
 function view(){
  settle()
  walker.cancel()
- const [x,y,z,w,a,b,c]=views[$('view').selectedIndex]
+ const [x,y,z,w,a,b,c]=views[currentView]
  cam.position.set(x,y,z)
  if(w)cam.quaternion.set(a,b,c,w).premultiply(new T.Quaternion().setFromAxisAngle(new V(1,0,0),-Math.PI/2)).normalize()
- else if($('view').selectedIndex===5)cam.lookAt(-6.8,1.68,-9.47)
- else if($('view').selectedIndex===6)cam.lookAt(4.1,5.61,-7.2)
- else cam.lookAt(7.8,5.5,-7)
- cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
- walker.preset($('view').selectedIndex)
+ else if(currentView===4)cam.lookAt(-6.8,1.68,-9.47)
+ else if(currentView===5)cam.lookAt(4.1,5.61,-7.2)
+ cam.rotation.z=0;if(!currentView&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
+ walker.preset(currentView)
 }
-$('view').onchange=()=>{view();$('hint').hidden=true;$('view').blur()};canvas.ondblclick=()=>{if(!study()&&!busy())view()};view()
+setupInterface(index=>{
+ currentView=index
+ view()
+ $('hint').hidden=true
+})
+canvas.ondblclick=()=>{if(!study()&&!busy())view()};view()
 let jx=0,jy=0,pointer=null,touchStart=null,padId=null
 let tipTimer
 function tip(){
@@ -573,8 +603,8 @@ function tip(){
 $('mode').onclick=()=>{
  settle()
  walker.toggle()
- $('mode').textContent=walker.walking?'A pie':'Libre'
- $('mode').title=walker.walking?'Cambiar a cámara libre':'Caminar con colisiones'
+ $('mode').textContent=walker.walking?'Primera persona':'Cámara libre'
+ $('mode').title=walker.walking?'Cambiar a cámara libre':'Cambiar a primera persona'
  $('panel').hidden=true;tip()
 }
 const pad=$('pad'),keys=new Set()
