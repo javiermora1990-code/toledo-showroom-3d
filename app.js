@@ -1,4 +1,5 @@
 import {createInspection} from './inspeccion.js'
+import {createManual,createManualLabel} from './manual.js'
 import {createPlans} from './planos.js'
 import {createDesk} from './mesa.js'
 import {createWalker,officeDoor} from './navegacion.js'
@@ -128,7 +129,9 @@ const bulbs=[[3,3.8,-5],[6,7.8,-6],[-2,5,-1]].map(([x,y,z])=>{
  const l=new T.PointLight(0xffe6c6,10,9,2);l.position.set(x,y,z);scene.add(l);return l
 })
 const lite=new URLSearchParams(location.search).has('lite')
-let quality=1,scale=1,inspection=null
+let quality=1,scale=1,inspection=null,manual=null
+// Pantalla de estudio abierta, si la hay. El manual puede estar encima de la inspección.
+const study=()=>manual?.active?manual:inspection?.active?inspection:null
 const maxShadow=Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE))
 function resolution(){
  const ratio=quality===2?devicePixelRatio:Math.min(devicePixelRatio*(quality===0 ? .7:1),Math.sqrt((quality===0?420000:950000)/(innerWidth*innerHeight)))
@@ -142,7 +145,7 @@ function size(){
  resolution()
  const w=[1024,2048, Math.min(4096,maxShadow)][quality]
  if(sun.shadow.mapSize.x!==w){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(w,w);renderer.shadowMap.needsUpdate=true}
- if(inspection?.active)inspection.resize()
+ study()?.resize()
  $('quality').textContent=['Fluido','Equilibrado','Original'][quality]
 }
 onresize=size;size()
@@ -172,6 +175,14 @@ for(const t of [floor,norm,rough].filter(Boolean)){
 }
 mask.anisotropy=aniso
 const root=model.scene,groups=new Map(),leds=[]
+// Los tirantes de la pata corta venían 158 mm por encima de su taladro y con el giro contrario.
+for(const name of ['Estabilizador_pata_01','Estabilizador_pata_02']){
+ const part=root.getObjectByName(name)
+ part.updateMatrix()
+ part.applyMatrix4(new T.Matrix4().makeTranslation(1.4378,1.2658,0)
+   .multiply(new T.Matrix4().makeRotationZ(20.14*Math.PI/180))
+   .multiply(new T.Matrix4().makeTranslation(-1.4384,-1.424,0)))
+}
 root.updateMatrixWorld(true)
 const door=officeDoor(scene)
 const walker=createWalker(root,cam,door)
@@ -417,6 +428,7 @@ for(const name of ['Escalera_12mas9','Pasarela_9']){
 }
 const plans=createPlans()
 const desk=createDesk({T,root,cam,walker,plans,hud:$('showroomHud')})
+const build=createManualLabel({cam,walker,hud:$('showroomHud'),open:()=>openManual($('build'))})
 const ids=['sun','az','alt','env','lamps','exp']
 let shadowPose=''
 function light(){
@@ -465,7 +477,7 @@ function view(){
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
  walker.preset($('view').selectedIndex)
 }
-$('view').onchange=view;canvas.ondblclick=()=>{if(!inspection?.active&&!desk.busy)view()};view()
+$('view').onchange=view;canvas.ondblclick=()=>{if(!study()&&!desk.busy)view()};view()
 let jx=0,jy=0,pointer=null,touchStart=null,padId=null
 let tipTimer
 function tip(){
@@ -496,7 +508,7 @@ pad.onpointerdown=e=>{
 pad.onpointermove=e=>{if(padId===e.pointerId)joy(e)}
 pad.onlostpointercapture=e=>{if(e.pointerId===padId)releasePad()}
 canvas.onpointerdown=e=>{
- if(inspection?.active||desk.busy||pointer||e.button!==0)return
+ if(study()||desk.busy||pointer||e.button!==0)return
  canvas.setPointerCapture(e.pointerId);pointer=e
  touchStart=$('panel').hidden&&padId===null?e:null
  $('panel').hidden=true;$('hint').hidden=true
@@ -516,13 +528,13 @@ canvas.onpointerup=e=>{
  }
 }
 canvas.onlostpointercapture=e=>{if(e.pointerId===pointer?.pointerId)touchStart=pointer=null}
-canvas.onwheel=e=>{if(!inspection?.active&&!desk.busy&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
+canvas.onwheel=e=>{if(!study()&&!desk.busy&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
 onkeydown=e=>{
- if(inspection?.active||desk.busy)return
+ if(study()||desk.busy)return
  if(e.target.matches('input,select')&&e.code.startsWith('Arrow'))return
  keys.add(e.code)
  if(e.code==='Escape'){$('panel').hidden=true;walker.cancel()}
- if(e.code==='KeyE'&&!e.repeat&&!e.target.matches('input,select')&&desk.open())keys.clear()
+ if(e.code==='KeyE'&&!e.repeat&&!e.target.matches('input,select')&&(desk.open()||build.open()))keys.clear()
  if(e.code==='KeyR')view()
  if(e.code==='KeyV'&&!e.repeat)$('mode').click()
 }
@@ -558,8 +570,15 @@ function openStudy(button){
  if(inspection?.active||desk.busy)return
  desk.cancel()
  launcher=button
- if(!inspection)inspection=createInspection({T,root:productSource,renderer,scene,onPlans:kind=>plans.open(kind==='escalera'?'107':'101')})
+ if(!inspection)inspection=createInspection({T,root:productSource,renderer,onManual:()=>openManual(launcher),onPlans:kind=>plans.open(kind==='escalera'?'107':'101')})
  inspection.open(button.dataset.inspect)
+}
+function openManual(button){
+ if(manual?.active||desk.busy)return
+ desk.cancel()
+ launcher=button
+ if(!manual)manual=createManual({root:productSource,renderer,inspection:()=>inspection})
+ manual.open()
 }
 for(const button of $('products').querySelectorAll('[data-inspect]')){
  const name=button.dataset.inspect==='escalera'?'Escalera_12mas9':'Pasarela_9'
@@ -567,7 +586,7 @@ for(const button of $('products').querySelectorAll('[data-inspect]')){
  button.onclick=()=>openStudy(button)
 }
 document.addEventListener('inspectionchange',()=>{
- const active=inspection.active
+ const active=!!study()
  clearTimeout(tipTimer)
  $('hint').hidden=true
  $('panel').hidden=true
@@ -605,10 +624,11 @@ function draw(t){
    requestAnimationFrame(draw)
    return
  }
- if(inspection?.active){
+ const open=study()
+ if(open){
    const dt=Math.max(0,Math.min(.06,(t-last)/1000))
    last=t
-   inspection.render(dt)
+   open.render(dt)
    requestAnimationFrame(draw)
    return
  }
@@ -629,6 +649,7 @@ function draw(t){
  }
  walker.step(dt,right,forward)
  desk.update(dt)
+ build.update()
  renderer.render(scene,cam)
  frames++
  if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}

@@ -28,17 +28,17 @@
 @media(max-height:380px){#products button{font-size:12px;padding:0 10px}}
 @font-face{font-family:Montserrat;font-weight:300;font-display:swap;src:url(./fuentes/montserrat-300.woff2) format('woff2')}
 @font-face{font-family:Montserrat;font-weight:400;font-display:swap;src:url(./fuentes/montserrat-400.woff2) format('woff2')}
-#desk{position:fixed;left:0;top:0;display:flex;align-items:center;gap:12px;min-height:50px;padding:0 18px 0 14px;background:#0d1826f2;border:1px solid #ffffff4d;border-radius:10px;box-shadow:0 8px 26px #0007;color:#fff;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility .35s,background .2s,border-color .2s}
-#desk i{width:2px;height:22px;background:#ffcb35}
-#desk span{font:400 15px/1 Montserrat,"Century Gothic",Avenir,sans-serif;letter-spacing:.2em}
-#desk kbd{display:none;font:400 11px/20px Montserrat,sans-serif;width:20px;text-align:center;border:1px solid #fff9;border-radius:4px}
-#desk.near{visibility:visible;opacity:1;pointer-events:auto}
-#desk:hover{border-color:#ffcb35}
-#desk:active{background:#ffcb35;color:#121923}#desk:active i{background:#121923}
-#desk:focus-visible{outline:1px solid #ffcb35;outline-offset:2px}
-@media(hover:hover) and (pointer:fine){#desk.near kbd{display:block}}
-body:has(#panel:not([hidden])) #desk{opacity:0;pointer-events:none}
-@media(prefers-reduced-motion:reduce){#desk,#desk *{transition:none}}
+:is(#desk,#build){position:fixed;left:0;top:0;display:flex;align-items:center;gap:12px;min-height:50px;padding:0 18px 0 14px;background:#0d1826f2;border:1px solid #ffffff4d;border-radius:10px;box-shadow:0 8px 26px #0007;color:#fff;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility .35s,background .2s,border-color .2s}
+:is(#desk,#build) i{width:2px;height:22px;background:#ffcb35}
+:is(#desk,#build) span{font:400 15px/1 Montserrat,"Century Gothic",Avenir,sans-serif;letter-spacing:.2em}
+:is(#desk,#build) kbd{display:none;font:400 11px/20px Montserrat,sans-serif;width:20px;text-align:center;border:1px solid #fff9;border-radius:4px}
+:is(#desk,#build).near{visibility:visible;opacity:1;pointer-events:auto}
+:is(#desk,#build):hover{border-color:#ffcb35}
+:is(#desk,#build):active{background:#ffcb35;color:#121923}:is(#desk,#build):active i{background:#121923}
+:is(#desk,#build):focus-visible{outline:1px solid #ffcb35;outline-offset:2px}
+@media(hover:hover) and (pointer:fine){:is(#desk,#build).near kbd{display:block}}
+body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){:is(#desk,#build),:is(#desk,#build) *{transition:none}}
 </style></head>
 <body><canvas></canvas><div id="showroomHud"><header><div id="brand"><small>PROTECCIONES</small>TOLEDO</div><span class="glass" id="fps">— FPS</span><button id="mode" title="Cambiar a cámara libre">A pie</button><button id="full" aria-label="Pantalla completa">⛶</button></header>
 <div id="pad" aria-label="Mover cámara"><div id="dot"></div></div>
@@ -66,5 +66,5 @@ body:has(#panel:not([hidden])) #desk{opacity:0;pointer-events:none}
 </nav>
 </div>
 <div class="glass" id="hint" hidden>Arrastra para mirar · Usa el círculo para moverte</div><div class="glass" id="loading">Preparando la nave…</div>
-<script type="module" src="./visor.js?v=mesa4"></script></body></html>
+<script type="module" src="./visor.js?v=manual1"></script></body></html>
 
