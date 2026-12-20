@@ -13,8 +13,6 @@
 #launch .ui:last-child{width:15px;margin-left:10px}
 #launch[aria-expanded=true] .ui:last-child{transform:rotate(180deg)}
 #showroomHud #explore,#showroomHud #panel{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(438px,94vw);background:var(--ink);border:1px solid #ffffff24;border-radius:18px;padding:18px;box-shadow:0 10px 40px #0004;max-height:calc(100dvh - 92px);overflow:auto;z-index:10}
-#explore h2{margin:0 0 15px;font:400 20px Montserrat;display:flex;align-items:center;justify-content:space-between}
-#showroomHud #dismiss{background:none;border:none;box-shadow:none;width:44px;height:44px;margin:-8px}
 #explore .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 #showroomHud #explore [data-go]{background:#ffffff09;box-shadow:none;border:1px solid #ffffff1a;height:68px;justify-content:start;padding:0 12px;text-align:left;gap:12px}
 #showroomHud #explore [data-go] svg{color:var(--accent);width:26px;height:26px;flex-shrink:0}
@@ -42,10 +40,10 @@ summary{cursor:pointer;padding:9px 0}
 }
 @media(max-width:350px){#showroomHud #explore [data-go] svg{display:none}#showroomHud #pad{width:74px;height:74px}}
 @media(max-height:440px){#showroomHud #explore [data-go]{height:54px}#explore h3{margin:12px 0 7px}}
-@media(max-height:380px){#explore h2{display:none}#explore h3{margin:10px 0 6px}#showroomHud #explore [data-go]{height:54px}}
+@media(max-height:380px){#explore h3{margin:10px 0 6px}#showroomHud #explore [data-go]{height:54px}}
 @media (orientation:portrait) and (max-width:540px){
  #showroomHud #explore{width:min(90vw,438px);padding:12px;border-radius:16px}
- #explore :is(h2,h3,em,.detail){display:none}
+ #explore :is(h3,em,.detail){display:none}
  #explore .grid{gap:6px}
  #explore .views{border-top:1px solid #ffffff24;margin-top:8px;padding-top:8px}
  #showroomHud #explore .grid [data-go]{height:clamp(44px,6dvh,50px);padding:0 10px;gap:8px}

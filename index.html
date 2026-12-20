@@ -44,7 +44,7 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
  #panel .qualityRow{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 
 
- </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"><link rel="stylesheet" href="interfaz.css?v=1"></head>
+ </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"><link rel="stylesheet" href="interfaz.css?v=2"></head>
 <body><canvas></canvas><div id="cover">
 <main>
 <img class="brand" src="marca-portada.png" alt="Protecciones Toledo">
@@ -68,7 +68,6 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 <div id="pad" aria-label="Mover cámara"><div id="dot"></div></div>
 <footer><button id="launch" aria-expanded="false" aria-controls="explore"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Explorar<svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></footer>
 <section hidden id="explore" aria-label="Explorar">
- <h2>¿Dónde quieres ir?<button id="dismiss" aria-label="Cerrar"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
  <div class="grid">
   <button data-go="1"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21h5v-4h5v-4h5V9h5M3 16V11L20 2v7M11 7v7"/></svg><span>Escalera<em>Vista 360°</em></span></button>
   <button data-go="2"><svg class="ui" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 16h20v2H2zM4 16V5h16v11M4 10h16M12 5v11M5 18v2m14-2v2"/></svg><span>Pasarela<em>Vista 360°</em></span></button>
@@ -116,4 +115,4 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
  modal.onclose=()=>{movie.pause();movie.currentTime=0}
 }
 </script>
-<script type="module" src="./visor.js?v=1.0.0"></script></body></html>
+<script type="module" src="./visor.js?v=1.0.0-final"></script></body></html>

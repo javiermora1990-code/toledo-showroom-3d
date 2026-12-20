@@ -11,7 +11,6 @@ export function setupInterface(go){
  }
  launch.onclick=()=>show(menu.hidden)
  el('lights').addEventListener('click',()=>show(false))
- el('dismiss').onclick=()=>show(false)
  menu.onclick=e=>{
    const target=e.target.closest('[data-go]')
    if(!target)return
