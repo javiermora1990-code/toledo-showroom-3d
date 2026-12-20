@@ -7,17 +7,77 @@ const ENTER={distance:1.25,side:.3,angle:35}, EXIT={distance:1.6,side:.6,angle:5
 const STAND={x:-6.9,z:-8.2}
 const THIN=/^(Banco_trabajo|Hoja_plano|Plano|Taller_|Pizarra_|Tubos_carton|Oficina_vidrio|Vinilo|Hojas|Palma_|Helecho_)/
 
-export function createDesk({T,root,cam,walker,plans,hud}){
+// El tablero de Banco_trabajo ocupa x [-8,-5.6] y termina en y=2.05.
+function createSign(T,scene){
+ const group=new T.Group()
+ group.name='Cartel de planos'
+ group.position.set(-6.8,2.29,-9.969)
+ scene.add(group)
+ const body=new T.Mesh(new T.BoxGeometry(2.4,.32,.05),new T.MeshStandardMaterial({color:0x202126,roughness:.92}))
+ group.add(body)
+ function plate(w,h,z,width,height,paint,halo=false){
+   const canvas=document.createElement('canvas')
+   canvas.width=width;canvas.height=height
+   paint(canvas.getContext('2d'))
+   const map=new T.CanvasTexture(canvas)
+   map.colorSpace=T.SRGBColorSpace
+   map.anisotropy=4
+   const mat=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false})
+   if(halo){mat.blending=T.AdditiveBlending;mat.opacity=0}
+   const plane=new T.Mesh(new T.PlaneGeometry(w,h),mat)
+   plane.position.z=z
+   group.add(plane)
+   return mat
+ }
+ plate(2.4,.32,.026,1800,240,c=>{
+   c.strokeStyle='#ffcb35';c.lineWidth=8;c.lineJoin='round'
+   c.strokeRect(178,53,156,111)
+   c.beginPath()
+   c.moveTo(238,53);c.lineTo(238,112);c.lineTo(178,112)
+   c.moveTo(278,164);c.lineTo(278,119);c.lineTo(334,119)
+   c.stroke()
+   c.fillStyle='#ffcb35';c.fillRect(410,188,1212,6)
+   c.fillStyle='#f6f5ee';c.font='bold 142px Arial, sans-serif'
+   c.scale(1212/c.measureText('PLANOS TÉCNICOS').width,1)
+   c.fillText('PLANOS TÉCNICOS',410/c.getTransform().a,161)
+ })
+ // Resplandor sobre la pared, sin sumar una luz dinámica a la nave.
+ const glow=plate(2.88,.8,-.022,1152,320,c=>{
+   c.shadowColor='#ffd582';c.shadowBlur=38
+   c.fillStyle='#ffd582';c.fillRect(96,96,960,128)
+ },true)
+ return strength=>{
+   glow.opacity=.52*strength
+   body.material.emissive.setHex(0xffcc75).multiplyScalar(.016*strength)
+ }
+}
+
+export function createDesk({T,scene,root,cam,walker,plans,hud}){
  const V=T.Vector3,{clamp,damp,degToRad}=T.MathUtils
+ const illuminate=createSign(T,scene)
  const label=document.createElement('button')
  label.id='desk'
  label.type='button'
  label.tabIndex=-1
- label.setAttribute('aria-label','Ver planos')
- label.innerHTML='<i></i><span>VER PLANOS</span><kbd>E</kbd>'
+ label.setAttribute('aria-label','Consultar planos')
+ label.innerHTML='<i></i><span>Consultar planos</span><kbd>E</kbd>'
  hud.prepend(label)
  const anchor=new V(),point=new V(),toward=new V(),ray=new T.Raycaster(),hit=new V()
- const zone=new T.Box3(new V(-8.05,.05,-10),new V(-5.55,2.08,-9.1))
+ const zone=new T.Box3(new V(-8.05,.05,-10),new V(-5.55,2.46,-9.1))
+ const focus=new T.Box3(new V(-8.16,.65,-10),new V(-5.44,2.6,-9.12))
+ const gaze=new T.Ray(),center=new V(-6.8,1.65,-9.88)
+ let since=null,strength=0
+ function updateSign(dt){
+   const p=cam.position
+   gaze.origin.copy(p)
+   cam.getWorldDirection(gaze.direction)
+   const looking=p.z>TABLE.front&&p.distanceToSquared(center)<100&&gaze.intersectBox(focus,hit)&&!blocked(p,hit)
+   const now=performance.now()
+   since=looking?(since??now):null
+   const target=looking&&now-since>=1000?1:0
+   strength=reduced.matches?target:damp(strength,target,4,dt)
+   illuminate(strength)
+ }
  const blockers=[]
  root.traverse(o=>{if(o.isMesh&&!THIN.test(o.name)&&!THIN.test(o.parent?.name||''))blockers.push(o)})
  const reduced=matchMedia('(prefers-reduced-motion:reduce)')
@@ -46,7 +106,7 @@ export function createDesk({T,root,cam,walker,plans,hud}){
  }
  function measure(){
    const box=s=>hud.querySelector(s).getBoundingClientRect()
-   area={top:box('header').bottom+10,bottom:Math.min(box('#pad').top,box('#products').top,box('footer').top)-10}
+   area={top:box('header').bottom+10,bottom:box('footer').top-10}
  }
  addEventListener('resize',()=>{area=null})
  function look(state){
@@ -124,6 +184,7 @@ export function createDesk({T,root,cam,walker,plans,hud}){
      }
    }
    cam.updateMatrixWorld()
+   updateSign(dt)
    place()
  }
  // Tocar la mesa: de cerca abre los planos; de lejos lleva al visitante hasta ella.

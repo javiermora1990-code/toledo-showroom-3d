@@ -1,27 +1,29 @@
 import * as T from 'three'
 
-// Ordenador del taller: la pantalla reproduce el montaje en bucle y, de cerca,
-// da paso al manual. Medidas en metros, en los ejes de la nave; mira hacia +Z.
 const {clamp,damp,degToRad}=T.MathUtils, V=T.Vector3
-const ENTER={distance:1.9,side:.8,angle:35}, EXIT={distance:2.3,side:1.1,angle:50}
-const DESK=-3.2, WATCH=16
+const ENTER={distance:2,side:1.35,angle:35}, EXIT={distance:2.3,side:1.6,angle:50}
 
 export function createMonitor({geometry,scene,cam,walker,hud,blocked,open:openManual}){
- geometry.computeBoundingBox()
- const box=geometry.boundingBox,center=box.getCenter(new V()),size=box.getSize(new V())
  const pos=geometry.attributes.position,uv=geometry.attributes.uv
- for(let i=0;i<pos.count;i++)uv.setXY(i,(pos.getX(i)-box.min.x)/size.x,(pos.getY(i)-box.min.y)/size.y)
- const normal=new V(0,size.z,size.y).normalize(), stand={x:center.x,z:DESK+.65}
-
+ geometry.computeBoundingBox()
+ const bounds=geometry.boundingBox,extent=bounds.getSize(new V())
+ for(let i=0;i<pos.count;i++)uv.setXY(i,(pos.getX(i)-bounds.min.x)/extent.x,(pos.getY(i)-bounds.min.y)/extent.y)
+ const center=bounds.getCenter(new V()),normal=new V(0,extent.z,extent.y).normalize()
+ const screen=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0x101419,toneMapped:false}))
+ scene.add(screen)
+ const current={screen,center,size:extent,normal,zone:bounds.clone().expandByScalar(.04),stand:{x:center.x,z:center.z+1.65}}
  const reduced=matchMedia('(prefers-reduced-motion:reduce)')
  const video=document.createElement('video')
  Object.assign(video,{muted:true,loop:true,playsInline:true,preload:'auto',src:'./montaje.mp4'})
  video.setAttribute('playsinline','')
  const picture=new T.VideoTexture(video)
  picture.colorSpace=T.SRGBColorSpace
- const screen=new T.Mesh(geometry,new T.MeshBasicMaterial({map:picture,toneMapped:false}))
- screen.matrixAutoUpdate=false
- scene.add(screen)
+ const dark=new T.Color(0x101419),white=new T.Color(0xffffff)
+ function power(on){
+   const mat=current.screen.material
+   if(!!mat.map===on)return
+   mat.map=on?picture:null;mat.color.copy(on?white:dark);mat.needsUpdate=true
+ }
  // Sin animaciones, la pantalla muestra la escalera ya montada.
  if(reduced.matches)video.addEventListener('loadedmetadata',()=>{video.currentTime=video.duration-1.5},{once:true})
  let wanted=false
@@ -39,17 +41,21 @@ export function createMonitor({geometry,scene,cam,walker,hud,blocked,open:openMa
  label.id='build'
  label.type='button'
  label.tabIndex=-1
- label.setAttribute('aria-label','Ver el montaje')
- label.innerHTML='<i></i><span>VER MONTAJE</span><kbd>E</kbd>'
+ label.setAttribute('aria-label','Ver ensamble')
+ label.innerHTML='<i></i><span>VER ENSAMBLE</span><kbd>E</kbd>'
+ label.querySelector('i').style.cssText='width:12px;height:14px;clip-path:polygon(0 0,100% 50%,0 100%)'
  hud.prepend(label)
 
- const point=new V(),ray=new T.Raycaster(),hit=new V(),zone=box.clone().expandByScalar(.04)
+ const point=new V(),ray=new T.Raycaster(),hit=new V()
  let near=false,approach=false,saved=null,motion=null
  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
- const heading=()=>wrap(Math.atan2(cam.position.x-center.x,cam.position.z-center.z)-cam.rotation.y)
+ function heading(){
+   const {center}=current
+   return wrap(Math.atan2(cam.position.x-center.x,cam.position.z-center.z)-cam.rotation.y)
+ }
  function inFront({distance,side,angle}){
-   const {x,y,z}=cam.position
-   if(y>2.3||z<DESK||(walker.walking&&!walker.grounded))return false
+   const {center}=current,{x,z}=cam.position
+   if(z<center.z+.25||(walker.walking&&!walker.upstairs))return false
    const dx=Math.abs(x-center.x)
    return dx<side&&Math.hypot(dx,z-center.z)<distance&&Math.abs(heading())<degToRad(angle)
  }
@@ -60,14 +66,15 @@ export function createMonitor({geometry,scene,cam,walker,hud,blocked,open:openMa
    label.tabIndex=on?0:-1
    if(on)document.getElementById('hint').hidden=true
  }
- // Encima del monitor, para no tapar la animación.
+ // La etiqueta queda bajo la pantalla y no tapa el montaje.
  function place(){
-   look(inFront(near?EXIT:ENTER))
+   look(awake&&clear&&inFront(near?EXIT:ENTER))
    if(!near)return
-   point.set(center.x,box.max.y+.12,center.z).project(cam)
+   const {center,size}=current
+   point.copy(center);point.y-=size.y*.5+.03;point.project(cam)
    const w=label.offsetWidth,h=label.offsetHeight
    const x=clamp((point.x+1)/2*innerWidth-w/2,12,innerWidth-w-12)
-   const y=clamp((1-point.y)/2*innerHeight-h,76,Math.max(76,innerHeight*.58-h))
+   const y=clamp((1-point.y)/2*innerHeight,76,Math.max(76,innerHeight-100-h))
    label.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
  }
 
@@ -83,6 +90,7 @@ export function createMonitor({geometry,scene,cam,walker,hud,blocked,open:openMa
    if(reduced.matches){openManual(label);return true}
    saved={p:cam.position.clone(),r:cam.rotation.clone(),q:cam.quaternion.clone()}
    hud.inert=true
+   const {size,center,normal}=current
    const eye=cam.clone(),tan=Math.tan(cam.fov*Math.PI/360)
    const gap=Math.max(size.x/2/(tan*cam.aspect),Math.hypot(size.y,size.z)/2/tan)
    eye.position.copy(center).addScaledVector(normal,gap)
@@ -113,7 +121,9 @@ export function createMonitor({geometry,scene,cam,walker,hud,blocked,open:openMa
    if(m.t===1){motion=null;m.done()}
    return true
  }
+ let awake=false,clear=false,started=0,lastSeen=0,nextCheck=0
  function update(dt){
+   const {center,stand}=current
    if(approach){
      const left=Math.hypot(cam.position.x-stand.x,cam.position.z-stand.z)
      if(left<2.2||!walker.moving){
@@ -124,20 +134,39 @@ export function createMonitor({geometry,scene,cam,walker,hud,blocked,open:openMa
      }
    }
    cam.updateMatrixWorld()
-   // Solo se reproduce cuando la pantalla puede verse: por delante y desde la planta baja.
-   play(cam.position.z>center.z&&cam.position.y<4.4&&cam.position.distanceTo(center)<WATCH)
+   const now=performance.now(),distance=center.distanceTo(cam.position)
+   point.copy(center);point.y+=.1;point.project(cam)
+   const radius=awake ? .68 : .39
+   const facing=cam.position.y>4.5&&distance<7&&cam.position.z>center.z+.18&&point.z<1&&point.z>-1&&
+     Math.abs(point.x)<radius&&Math.abs(point.y)<radius+.15
+   if(!facing)clear=false
+   else if(now>=nextCheck){
+     nextCheck=now+165
+     clear=!blocked(cam.position,center)
+   }
+   if(clear){
+     if(!started)started=now
+     lastSeen=now
+     if(now-started>=1000)awake=true
+   }else{
+     started=0
+     if(now-lastSeen>750)awake=false
+   }
+   power(awake);play(awake)
    place()
  }
  // Tocar la pantalla: de cerca abre el manual; de lejos lleva al visitante hasta ella.
  function tap(x,y){
    cam.updateMatrixWorld()
+   const {center,stand,zone}=current
    ray.setFromCamera({x,y},cam)
-   if(cam.position.z<center.z||!ray.ray.intersectBox(zone,hit)||blocked(cam.position,hit))return false
+   if(cam.position.y<=4.5||cam.position.z<center.z||!ray.ray.intersectBox(zone,hit)||blocked(cam.position,hit))return false
    if(near)return open()
-   if(!walker.go(stand.x,stand.z))return false
+   if(!walker.go(stand.x,stand.z,true))return false
    approach=true
    return true
  }
  label.onclick=open
  return {move,update,tap,open,cancel(){approach=false},get busy(){return !!motion||!!saved}}
 }
+

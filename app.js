@@ -1,3 +1,4 @@
+import {createProducts} from './productos.js'
 import {createInspection} from './inspeccion.js'
 import {createManual} from './manual.js'
 import {createMonitor} from './monitor.js'
@@ -158,9 +159,57 @@ const files=lite?['hormigon.webp','marcas.webp','relieve.webp','chapa.webp']:[
  'smooth_concrete_floor_diff_2k.jpg','suelo_lineas_juntas_mascara.png','smooth_concrete_floor_nor_gl_2k.jpg',
  'peldano_chapa_normal.png','peldano_chapa_ao.png','smooth_concrete_floor_rough_2k.jpg',
  'concrete_floor_worn_001_diff_2k.jpg','blue_metal_plate_rough_2k.jpg']
+// Tamaños de los recursos locales para medir el progreso incluso sin Content-Length.
+const bytes={
+  "nave.glb": 3168896,
+  "marcas.webp": 13218,
+  "hormigon.webp": 315962,
+  "relieve.webp": 4318,
+  "chapa.webp": 34854,
+  "suelo_lineas_juntas_mascara.png": 157054,
+  "smooth_concrete_floor_diff_2k.jpg": 3561275,
+  "smooth_concrete_floor_nor_gl_2k.jpg": 2819837,
+  "smooth_concrete_floor_rough_2k.jpg": 2181493,
+  "peldano_chapa_normal.png": 141320,
+  "peldano_chapa_ao.png": 66809,
+  "blue_metal_plate_rough_2k.jpg": 1588770,
+  "concrete_floor_worn_001_diff_2k.jpg": 482906,
+  "original.glb": 23452016
+}
+const asset=lite?'nave.glb':'original.glb'
+const total=[asset,...files].reduce((sum,key)=>sum+bytes[key],0)
+let received=0
+function download(name,type){
+ return new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest()
+   xhr.open('GET',name)
+   xhr.responseType=type
+   let previous=0
+   function report(count){
+     received+=count-previous
+     previous=count
+     const value=Math.min(100,Math.floor(100*received/total))
+     $('load').querySelector('strong').textContent=value+' %'
+     $('load').querySelector('.bar').style.width=value+'%'
+     $('load').querySelector('.track').setAttribute('aria-valuenow',value)
+     if(value===100)$('phase').textContent='Preparando la vista 3D…'
+   }
+   xhr.onprogress=e=>report(Math.min(bytes[name],e.loaded))
+   xhr.onerror=xhr.onabort=()=>reject(Error(name+' '+xhr.status))
+   xhr.onload=()=>{
+     if(xhr.status<200||xhr.status>=300)return xhr.onerror()
+     report(bytes[name])
+     resolve(xhr.response)
+   }
+   xhr.send()
+ })
+}
 const [model,floor,mask,norm,step,ao,rough,worn,zinc]=await Promise.all([
- new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(lite?'nave.glb':'original.glb',e=>{$('loading').textContent='Cargando nave · '+Math.min(100,Math.round(100*e.loaded/(e.total||(lite?3168896:23452016))))+' %'}),
- ...files.map(n=>tex.loadAsync(n))])
+ download(asset,'arraybuffer').then(data=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data,'./')),
+ ...files.map(async name=>{
+   const url=URL.createObjectURL(await download(name,'blob'))
+   try{return await tex.loadAsync(url)}finally{URL.revokeObjectURL(url)}
+ })])
 floor.colorSpace=T.SRGBColorSpace
 step.flipY=false
 const aniso=Math.min(renderer.capabilities.getMaxAnisotropy(),8)
@@ -184,6 +233,17 @@ for(const name of ['Estabilizador_pata_01','Estabilizador_pata_02']){
    .multiply(new T.Matrix4().makeRotationZ(20.14*Math.PI/180))
    .multiply(new T.Matrix4().makeTranslation(-1.4384,-1.424,0)))
 }
+// El puesto 01 conserva el tablero y la silla. El PC del taller sigue allí apagado.
+const originalPC=root.getObjectByName('PC_demo')
+const officePC=originalPC.clone(true)
+officePC.name='Equipo_ensamble'
+const oldPC=root.getObjectByName('Oficina_mobiliario_pc_01')
+const top=new T.Box3().setFromObject(oldPC,true).min.y
+oldPC.removeFromParent()
+officePC.scale.setScalar(.87)
+officePC.position.set(4.02,top,-6.625)
+root.add(officePC)
+const officeDisplay=officePC.getObjectByName('PC_demo_pantalla')
 root.updateMatrixWorld(true)
 // Se retira el carro que tapaba el banco del monitor. Su cuerpo comparte malla con el
 // otro carro, y sus tiradores, con la estructura de los bancos.
@@ -229,7 +289,11 @@ root.traverse(o=>{
    const v=gg.attributes.position
    for(let i=0;i<v.count;i++)gg.attributes.uv.setXY(i,v.getX(i)/30+.5,.5-v.getZ(i)/20)
  }
- if(n==='PC_pantalla_demo'){display=gg;return}
+ if(n==='PC_pantalla_demo'){
+   if(o===officeDisplay)display=gg
+   else scene.add(new T.Mesh(gg,new T.MeshBasicMaterial({color:0x101419,toneMapped:false})))
+   return
+ }
  if(!door.separate(o,gg,m))groups.get(m).push(gg)
 })
 const contacts=floorContacts(groups)
@@ -441,8 +505,9 @@ for(const name of ['Escalera_12mas9','Pasarela_9']){
  if(item)productSource.attach(item)
 }
 const plans=createPlans()
-const desk=createDesk({T,root,cam,walker,plans,hud:$('showroomHud')})
+const desk=createDesk({T,scene,root,cam,walker,plans,hud:$('showroomHud')})
 const monitor=createMonitor({geometry:display,scene,cam,walker,hud:$('showroomHud'),blocked:desk.blocked,open:openManual})
+const updateProducts=createProducts({cam,root,productSource,walker})
 // Mesa y monitor comparten trato: llevan la cámara al abrirse y ceden ante cualquier gesto.
 const busy=()=>desk.busy||monitor.busy
 const settle=()=>{desk.cancel();monitor.cancel()}
@@ -480,8 +545,9 @@ for(const [key,vals] of Object.entries({day:[9,-55,40,.34,.3,.92],gold:[6,-35,19
  $(key).onclick=()=>{ids.forEach((id,i)=>$(id).value=vals[i]);light()}
 }
 $('panel').oninput=light;$('day').click()
+new MutationObserver(()=>$('lights').setAttribute('aria-expanded',String(!$('panel').hidden))).observe($('panel'),{attributes:true,attributeFilter:['hidden']})
 $('lights').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('hint').hidden=true}
-const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5],[-6.9,1.6,-8.2]]
+const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5],[-6.8,1.62,-7.98],[4.1,6.15,-5.55]]
 cam.rotation.order='YXZ'
 function view(){
  settle()
@@ -489,16 +555,17 @@ function view(){
  const [x,y,z,w,a,b,c]=views[$('view').selectedIndex]
  cam.position.set(x,y,z)
  if(w)cam.quaternion.set(a,b,c,w).premultiply(new T.Quaternion().setFromAxisAngle(new V(1,0,0),-Math.PI/2)).normalize()
- else if($('view').selectedIndex===5)cam.lookAt(-6.9,1.34,-9.47)
+ else if($('view').selectedIndex===5)cam.lookAt(-6.8,1.68,-9.47)
+ else if($('view').selectedIndex===6)cam.lookAt(4.1,5.61,-7.2)
  else cam.lookAt(7.8,5.5,-7)
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
  walker.preset($('view').selectedIndex)
 }
-$('view').onchange=view;canvas.ondblclick=()=>{if(!study()&&!busy())view()};view()
+$('view').onchange=()=>{view();$('hint').hidden=true;$('view').blur()};canvas.ondblclick=()=>{if(!study()&&!busy())view()};view()
 let jx=0,jy=0,pointer=null,touchStart=null,padId=null
 let tipTimer
 function tip(){
- $('hint').textContent=walker.walking?'Arrastra para mirar · Toca el suelo o usa el círculo para caminar':'Cámara libre · Mira hacia arriba o abajo para volar'
+ $('hint').textContent=walker.walking?(matchMedia('(any-pointer:coarse)').matches?'Arrastra para mirar · Toca el suelo o usa el círculo para caminar':'Arrastra para mirar · Haz clic en el suelo o usa WASD para caminar'):'Cámara libre · Mira hacia arriba o abajo para volar'
  $('hint').hidden=false
  clearTimeout(tipTimer)
  tipTimer=setTimeout(()=>$('hint').hidden=true,4200)
@@ -547,6 +614,7 @@ canvas.onpointerup=e=>{
 canvas.onlostpointercapture=e=>{if(e.pointerId===pointer?.pointerId)touchStart=pointer=null}
 canvas.onwheel=e=>{if(!study()&&!busy()&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
 onkeydown=e=>{
+ if(!$("cover").hidden)return
  if(study()||busy())return
  if(e.target.matches('input,select')&&e.code.startsWith('Arrow'))return
  keys.add(e.code)
@@ -654,6 +722,7 @@ function draw(t){
  const right=jx+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
  const forward=-jy+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
  if(desk.move()||monitor.move()){
+   updateProducts(0,true)
    renderer.render(scene,cam)
    requestAnimationFrame(draw)
    return
@@ -667,21 +736,37 @@ function draw(t){
  walker.step(dt,right,forward)
  desk.update(dt)
  monitor.update(dt)
+ updateProducts(dt,busy())
  renderer.render(scene,cam)
  frames++
  if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}
  requestAnimationFrame(draw)
 }
-requestAnimationFrame(draw)
-$('loading').hidden=true;tip()
+// Renderizar una vez y esperar en reposo incluso si el visitante está viendo el tráiler.
+renderer.render(scene,cam)
+if(renderer.getContext().isContextLost())return
+const cover=$('cover'),enter=cover.querySelector('.enter')
+$('load').hidden=true
+enter.hidden=false
+enter.onclick=()=>{
+ enter.disabled=true
+ $('showroomHud').hidden=false
+ cover.style.opacity='0'
+ cover.inert=true
+ setTimeout(()=>{cover.hidden=true;tip()},330)
+ last=since=performance.now()
+ requestAnimationFrame(draw)
 }
-canvas.addEventListener('webglcontextlost',()=>{
- $('loading').hidden=false
- $('loading').innerHTML='Memoria gráfica insuficiente o contexto perdido.<br><a href="?lite=1">Abrir versión ligera</a>'
-})
-start().catch(e=>{console.error(e);$('loading').innerHTML='No se pudo abrir la escena 3D.<br><a href="">Reintentar</a> · <a href="?lite=1">Versión ligera</a>'})
-
-
-
-
-
+}
+function loadingError(message){
+ if(!$('cover').hidden){
+   $('load').hidden=false
+   $('cover').querySelector('.enter').hidden=true
+   $('load').innerHTML='<div class="problem">'+message+'</div>'
+ }else{
+   $('loading').hidden=false
+   $('loading').innerHTML=message
+ }
+}
+canvas.addEventListener('webglcontextlost',()=>loadingError('Se perdió el contexto gráfico.<br><a href="?lite=1">Abrir versión ligera</a>'))
+start().catch(e=>{console.error(e);loadingError('No se pudo abrir la escena 3D.<br><a href="./">Reintentar</a> · <a href="?lite=1">Versión ligera</a>')})

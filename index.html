@@ -39,11 +39,32 @@
 @media(hover:hover) and (pointer:fine){:is(#desk,#build).near kbd{display:block}}
 body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){:is(#desk,#build),:is(#desk,#build) *{transition:none}}
-</style></head>
-<body><canvas></canvas><div id="showroomHud"><header><div id="brand"><small>PROTECCIONES</small>TOLEDO</div><span class="glass" id="fps">— FPS</span><button id="mode" title="Cambiar a cámara libre">A pie</button><button id="full" aria-label="Pantalla completa">⛶</button></header>
+#brand{margin-right:auto}#fps{display:none}
+ @media(any-pointer:fine) and (not (any-pointer:coarse)){#pad{display:none}}
+ #lights{display:flex;align-items:center;gap:8px;background:#0d1826ed;color:white}
+ #lights svg{width:18px;height:18px;stroke:#ffcb35;fill:none;stroke-width:1.75;stroke-linecap:round}
+ #lights[aria-expanded=true]{border-color:#ffcb35}
+ #panel{z-index:5;background:#0d1826fa}
+ #panel .qualityRow{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+ #view{max-width:54vw}
+ @media(max-width:360px){#lights{padding:0 8px}}
+ </style><link rel="stylesheet" href="portada.css?v=1"><link rel="preload" as="image" href="portada.webp"></head>
+<body><canvas></canvas><div id="cover">
+<main>
+<img class="brand" src="marca-portada.png" alt="Protecciones Toledo">
+<article><div class="eyebrow">Showroom 3D</div>
+<h1>Escalera<br>multiposición</h1>
+<button id="play"><span class="play"></span>Ver tráiler <time datetime="PT37S">00:37</time></button>
+</article>
+<div class="bottom">
+<div id="load"><div class="status"><span id="phase">Cargando la nave</span><strong>0 %</strong></div><div class="track" role="progressbar" aria-label="Descarga de la nave" aria-valuenow="0"><div class="bar"></div></div></div>
+<button class="enter" hidden>Entrar al showroom <span>→</span></button>
+</div></main>
+<dialog aria-label="Tráiler"><video preload="none" playsinline controls></video><button class="close" aria-label="Cerrar tráiler">×</button></dialog>
+</div><div id="showroomHud" hidden><header><div id="brand"><small>PROTECCIONES</small>TOLEDO</div><span class="glass" id="fps">— FPS</span><button id="mode" title="Cambiar a cámara libre">A pie</button><button id="full" aria-label="Pantalla completa">⛶</button></header>
 <div id="pad" aria-label="Mover cámara"><div id="dot"></div></div>
-<footer><select id="view" aria-label="Vista"><option selected>Vista general</option><option>Escalera</option><option>Pasarela</option><option>Desde arriba</option><option>Oficina</option><option>Mesa de planos</option></select><button id="lights">☀ Luz</button><button id="quality">Equilibrado</button></footer>
-<section id="panel" class="glass" hidden><div class="row"><button id="day">Día</button><button id="gold">Tarde</button><button id="night">Noche</button></div>
+<footer><select id="view" aria-label="Vistas y puntos de interés"><option selected>Vista general</option><optgroup label="Puntos de interés"><option>Escalera</option><option>Pasarela</option><option>Desde arriba</option><option>Oficina</option><option>Mesa de planos</option><option>Ensamble · Oficina</option></optgroup></select><button id="lights" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>Ajustes</button></footer>
+<section id="panel" class="glass" hidden><div class="qualityRow">Calidad gráfica<button id="quality">Equilibrado</button></div><div class="row"><button id="day">Día</button><button id="gold">Tarde</button><button id="night">Noche</button></div>
 <label>Intensidad solar<input id="sun" type="range" min="0" max="15" step=".1"></label>
 <label>Dirección<input id="az" type="range" min="-180" max="180"></label>
 <label>Altura solar<input id="alt" type="range" min="8" max="85"></label>
@@ -65,6 +86,23 @@ body:has(#panel:not([hidden])) :is(#desk,#build){opacity:0;pointer-events:none}
 </button>
 </nav>
 </div>
-<div class="glass" id="hint" hidden>Arrastra para mirar · Usa el círculo para moverte</div><div class="glass" id="loading">Preparando la nave…</div>
-<script type="module" src="./visor.js?v=monitor1"></script></body></html>
+<div class="glass" id="hint" hidden>Arrastra para mirar · Usa el círculo para moverte</div><div class="glass" id="loading" hidden></div>
+<script>
+{
+ const modal=document.querySelector('#cover dialog'), movie=modal.querySelector('video')
+ document.querySelector('#play').onclick=()=>{
+   modal.showModal()
+   const file=innerHeight>innerWidth?'trailer-vertical.mp4':'trailer-horizontal.mp4'
+   if(movie.getAttribute('src')!==file) movie.src=file
+   movie.play().catch(()=>{})
+ }
+ modal.querySelector('.close').onclick=()=>modal.close()
+ movie.onended=()=>modal.close()
+ modal.onclose=()=>{movie.pause();movie.currentTime=0}
+}
+</script>
+<script type="module" src="./visor.js?v=portada1"></script></body></html>
+
+
+
 
