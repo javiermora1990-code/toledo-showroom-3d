@@ -45,30 +45,82 @@ export function createInspection({T, root, renderer, scene}) {
   const V = T.Vector3
   const camera = new T.PerspectiveCamera(36,1,.012,110)
   const studio = new T.Scene()
-  studio.environment = scene.environment
-  studio.environmentIntensity = .95
-  const backdrop = document.createElement('canvas')
-  backdrop.width = backdrop.height = 512
-  const ctx = backdrop.getContext('2d')
-  const gradient = ctx.createRadialGradient(264,278,5,256,245,346)
-  gradient.addColorStop(0,'#506478')
-  gradient.addColorStop(.68,'#273b50')
-  gradient.addColorStop(1,'#101e31')
-  ctx.fillStyle = gradient
-  ctx.fillRect(0,0,512,512)
-  studio.background = new T.CanvasTexture(backdrop)
-  studio.background.colorSpace = T.SRGBColorSpace
+  // Estudio del tráiler (escena 02_Estudio_Montaje de Blender). Los softboxes
+  // conservan posición, medida, color y radiancia: P / (pi * área).
+  const softboxes = [
+    // x, y, z (Blender), ancho, alto, vatios, color
+    [-1,3,13.5, 14,8.5, 260, [.99,.99,1]],
+    [-5,-3.5,1.5, 10,2.4, 180, [1,.74,.42]],
+    [5.5,-2.5,2.2, 9,2.2, 160, [1,.75,.44]],
+    [-7.5,-5.5,6.5, 3.2,7.5, 280, [1,.955,.88]],
+    [2.5,7.5,8.5, 11,.9, 240, [.93,.965,1]],
+    [8,-6.5,5, 8.5,5.5, 85, [.96,.965,.98]]
+  ]
+  const fromBlender = (x,y,z) => new V(x+1.5,z-2.95,4-y)
+  function studioLight(){
+    const set = new T.Scene(), factory = new T.PMREMGenerator(renderer)
+    set.background = new T.Color().setRGB(.085,.087,.092)
+    for(const [x,y,z,w,h,watts,rgb] of softboxes){
+      const color = new T.Color().setRGB(...rgb).multiplyScalar(watts/(Math.PI*w*h))
+      const box = new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color,side:T.DoubleSide}))
+      box.position.copy(fromBlender(x,y,z))
+      box.lookAt(0,0,0)
+      set.add(box)
+    }
+    const map = factory.fromScene(set,.02,.1,60).texture
+    for(const o of set.children){o.geometry.dispose();o.material.dispose()}
+    factory.dispose()
+    return map
+  }
+  studio.environment = studioLight()
+  studio.environmentIntensity = 1
 
-  const key = new T.DirectionalLight(0xfff1de,3.2)
-  key.position.set(-5,9,5)
+  // Ciclorama sin costuras: visible desde cualquier ángulo. Colores sRGB medidos
+  // en el vídeo final; por eso no pasan por el mapeo de tonos.
+  const cyclorama = new T.Mesh(new T.SphereGeometry(1,48,32),new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,depthTest:false,toneMapped:false,
+    uniforms:{floorY:{value:0},size:{value:new T.Vector2(1,1)}},
+    vertexShader:`
+      varying vec3 ray;
+      void main(){
+        ray=position;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+      }`,
+    fragmentShader:`
+      uniform float floorY;
+      uniform vec2 size;
+      varying vec3 ray;
+      void main(){
+        vec3 d=normalize(ray);
+        vec3 wall=mix(vec3(.250,.253,.264),vec3(.168,.183,.200),smoothstep(0.,.38,d.y));
+        wall=mix(wall,vec3(.085,.098,.118),smoothstep(.35,1.,d.y));
+        vec3 ground=mix(vec3(.250,.253,.264),vec3(.205,.207,.214),smoothstep(0.,.45,-d.y));
+        float above=cameraPosition.y-floorY;
+        if(d.y<0.&&above>0.){
+          vec2 hit=cameraPosition.xz-d.xz*above/d.y;
+          ground+=vec3(.085,.083,.080)*exp(-dot(hit,hit)/22.)*smoothstep(0.,.12,-d.y);
+        }
+        vec3 c=d.y<0.?ground:wall;
+        vec2 q=gl_FragCoord.xy/size-vec2(.56,.46);
+        c=mix(c,vec3(.062,.080,.106),.80*smoothstep(.12,.82,length(q*vec2(1.05,.80))));
+        float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        gl_FragColor=vec4(c+(grain-.5)/255.,1.);
+      }`
+  }))
+  cyclorama.frustumCulled = false
+  cyclorama.renderOrder = -10
+  studio.add(cyclorama)
+
+  const key = new T.DirectionalLight(0xfff6e8,2.4)
+  key.position.set(-5,8,6)
   key.castShadow = true
   key.shadow.mapSize.set(1024,1024)
   key.shadow.normalBias = .006
   key.shadow.bias = -.00012
-  const edge = new T.DirectionalLight(0xc9e6ff,3.7)
-  edge.position.set(3,5,-4)
-  studio.add(key,edge,new T.HemisphereLight(0xf6fbff,0xd4e1f3,.65))
-  const floor = new T.Mesh(new T.PlaneGeometry(38,38),new T.ShadowMaterial({opacity:.32,depthWrite:false}))
+  const edge = new T.DirectionalLight(0xedf6ff,1.5)
+  edge.position.copy(fromBlender(2.5,7.5,8.5))
+  studio.add(key,edge)
+  const floor = new T.Mesh(new T.PlaneGeometry(38,38),new T.ShadowMaterial({opacity:.27,depthWrite:false}))
   floor.rotation.x = -Math.PI/2
   floor.receiveShadow = true
   studio.add(floor)
@@ -126,12 +178,15 @@ export function createInspection({T, root, renderer, scene}) {
             '#include <roughnessmap_fragment>\nroughnessFactor=clamp(.10+.80*roughnessFactor,.24,.53); diffuseColor.rgb*=1.34-roughnessFactor;')
         }
       }
+      // En el tráiler la chapa antideslizante queda más oscura que las zancas.
+      if(/Peldano/.test(src.name))mat.color.multiplyScalar(.5)
       const mesh=new T.Mesh(mergeGeometries(list),mat)
       mesh.castShadow=mesh.receiveShadow=true
       group.add(mesh)
     }
     const bounds=new T.Box3().setFromObject(group)
     floor.position.y=bounds.min.y-.003
+    cyclorama.material.uniforms.floorY.value=floor.position.y
     const radius=bounds.getSize(new V()).length()*.53
     Object.assign(key.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.1,far:24})
     key.shadow.camera.updateProjectionMatrix()
@@ -248,15 +303,18 @@ export function createInspection({T, root, renderer, scene}) {
   function render(){
     if(!model||!dirty)return
     const shadow=renderer.shadowMap, update=shadow.needsUpdate, auto=shadow.autoUpdate
-    const exposure=renderer.toneMappingExposure
+    const exposure=renderer.toneMappingExposure, mapping=renderer.toneMapping
+    renderer.getDrawingBufferSize(cyclorama.material.uniforms.size.value)
     try{
       shadow.autoUpdate=false
       shadow.needsUpdate=shadowDirty
-      renderer.toneMappingExposure=1
+      renderer.toneMapping=T.AgXToneMapping
+      renderer.toneMappingExposure=1.75
       renderer.render(studio,camera)
       shadowDirty=false
       dirty=false
     }finally{
+      renderer.toneMapping=mapping
       renderer.toneMappingExposure=exposure
       shadow.needsUpdate=update
       shadow.autoUpdate=auto
