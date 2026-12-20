@@ -103,12 +103,13 @@ export function createWalker(root,cam,door){
  function preset(i){
    guided=i===1||i===3
    if(!walk)return
-   const pos=[[-9.2,2.2],[-5.9,axis],[-5.11,-6.8],[1.38,axis],[4.15,-4.05]][i]
-   place(...pos,i>=3?upper:lower)
+   const pos=[[-9.2,2.2],[-5.9,axis],[-5.11,-6.8],[1.38,axis],[4.15,-4.05],[-6.9,-8.2]][i]
+   place(...pos,i===3||i===4?upper:lower)
    if(i===1)cam.lookAt(.7,5.25,axis)
    if(i===2)cam.lookAt(-8.1,.52,-6.8)
    if(i===3)cam.lookAt(-3.8,1.3,axis)
    if(i===4)cam.lookAt(7.8,5.6,-7.2)
+   if(i===5)cam.lookAt(-6.9,cam.position.y-.26,-9.47)
  }
  function toggle(){
    guided=false
@@ -129,6 +130,12 @@ export function createWalker(root,cam,door){
    if(ray.ray.direction.y>-.025)return
    plane.constant=level===upper?-map.cota:0
    if(ray.ray.intersectPlane(plane,target))route=map.camino(level,p,target)
+ }
+ function go(x,z){
+   if(!walk||climbing||level!==lower)return false
+   guided=false
+   route=map.camino(level,p,{x,z})
+   return route.length>0
  }
  function step(dt,right,forward){
    if(!walk){door.update(dt,cam.position.x,cam.position.y,cam.position.z);return}
@@ -187,5 +194,5 @@ export function createWalker(root,cam,door){
    }
    cam.position.set(p.x,T.MathUtils.damp(cam.position.y,p.y+eye,18,dt),p.z)
  }
- return {step,preset,toggle,tap,cancel,look,get walking(){return walk},get moving(){return route.length>0}}
+ return {step,preset,toggle,tap,go,cancel,look,get grounded(){return level===lower&&!climbing},get walking(){return walk},get moving(){return route.length>0}}
 }

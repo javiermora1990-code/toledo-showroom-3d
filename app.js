@@ -1,5 +1,6 @@
 import {createInspection} from './inspeccion.js'
 import {createPlans} from './planos.js'
+import {createDesk} from './mesa.js'
 import {createWalker,officeDoor} from './navegacion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -414,6 +415,8 @@ for(const name of ['Escalera_12mas9','Pasarela_9']){
  const item=root.getObjectByName(name)
  if(item)productSource.attach(item)
 }
+const plans=createPlans()
+const desk=createDesk({T,root,cam,walker,plans,hud:$('showroomHud')})
 const ids=['sun','az','alt','env','lamps','exp']
 let shadowPose=''
 function light(){
@@ -449,18 +452,20 @@ for(const [key,vals] of Object.entries({day:[9,-55,40,.34,.3,.92],gold:[6,-35,19
 }
 $('panel').oninput=light;$('day').click()
 $('lights').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('hint').hidden=true}
-const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5]]
+const views=[[-9.2,1.55,2.6,.640435,.70777,-.221091,-.200057],[-6.2,2.5,-2.3,.54203,.60835,-.43286,-.38567],[-3.9,1.45,-2.75,.7615,.57086,-.18413,-.24562],[1.35,6.25,-3.85,.68666,.22019,.21156,.65974],[2.9,6.1,-3.5],[-6.9,1.6,-8.2]]
 cam.rotation.order='YXZ'
 function view(){
+ desk.cancel()
  walker.cancel()
  const [x,y,z,w,a,b,c]=views[$('view').selectedIndex]
  cam.position.set(x,y,z)
  if(w)cam.quaternion.set(a,b,c,w).premultiply(new T.Quaternion().setFromAxisAngle(new V(1,0,0),-Math.PI/2)).normalize()
+ else if($('view').selectedIndex===5)cam.lookAt(-6.9,1.34,-9.47)
  else cam.lookAt(7.8,5.5,-7)
  cam.rotation.z=0;if(!$("view").selectedIndex&&cam.aspect<1)cam.rotation.y-=.26;$('panel').hidden=true
  walker.preset($('view').selectedIndex)
 }
-$('view').onchange=view;canvas.ondblclick=()=>{if(!inspection?.active)view()};view()
+$('view').onchange=view;canvas.ondblclick=()=>{if(!inspection?.active&&!desk.busy)view()};view()
 let jx=0,jy=0,pointer=null,touchStart=null,padId=null
 let tipTimer
 function tip(){
@@ -470,6 +475,7 @@ function tip(){
  tipTimer=setTimeout(()=>$('hint').hidden=true,4200)
 }
 $('mode').onclick=()=>{
+ desk.cancel()
  walker.toggle()
  $('mode').textContent=walker.walking?'A pie':'Libre'
  $('mode').title=walker.walking?'Cambiar a cámara libre':'Caminar con colisiones'
@@ -485,39 +491,43 @@ function releasePad(){
 }
 pad.onpointerdown=e=>{
  if(padId!==null)return
- padId=e.pointerId;pad.setPointerCapture(padId);walker.cancel();joy(e)
+ padId=e.pointerId;pad.setPointerCapture(padId);desk.cancel();walker.cancel();joy(e)
 }
 pad.onpointermove=e=>{if(padId===e.pointerId)joy(e)}
 pad.onlostpointercapture=e=>{if(e.pointerId===padId)releasePad()}
 canvas.onpointerdown=e=>{
- if(inspection?.active||pointer||e.button!==0)return
+ if(inspection?.active||desk.busy||pointer||e.button!==0)return
  canvas.setPointerCapture(e.pointerId);pointer=e
  touchStart=$('panel').hidden&&padId===null?e:null
  $('panel').hidden=true;$('hint').hidden=true
 }
 canvas.onpointermove=e=>{
- if(pointer?.pointerId!==e.pointerId)return
+ if(pointer?.pointerId!==e.pointerId||desk.busy)return
  if(touchStart&&Math.hypot(e.clientX-touchStart.clientX,e.clientY-touchStart.clientY)<=5)return
- touchStart=null;walker.look()
+ touchStart=null;desk.cancel();walker.look()
  cam.rotation.y-=(e.clientX-pointer.clientX)*.004
  cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-(e.clientY-pointer.clientY)*.004,-1.48,1.48);pointer=e
 }
 canvas.onpointerup=e=>{
- if(e.pointerId===touchStart?.pointerId&&e.timeStamp-touchStart.timeStamp<400&&padId===null)
-   walker.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
+ if(e.pointerId===touchStart?.pointerId&&e.timeStamp-touchStart.timeStamp<400&&padId===null&&!desk.busy){
+   const x=e.clientX/innerWidth*2-1,y=1-e.clientY/innerHeight*2
+   desk.cancel()
+   if(!desk.tap(x,y))walker.tap(x,y)
+ }
 }
 canvas.onlostpointercapture=e=>{if(e.pointerId===pointer?.pointerId)touchStart=pointer=null}
-canvas.onwheel=e=>{if(!inspection?.active&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
+canvas.onwheel=e=>{if(!inspection?.active&&!desk.busy&&!walker.walking)cam.translateZ(Math.sign(e.deltaY)*.32)}
 onkeydown=e=>{
- if(inspection?.active)return
+ if(inspection?.active||desk.busy)return
  if(e.target.matches('input,select')&&e.code.startsWith('Arrow'))return
  keys.add(e.code)
  if(e.code==='Escape'){$('panel').hidden=true;walker.cancel()}
+ if(e.code==='KeyE'&&!e.repeat&&!e.target.matches('input,select')&&desk.open())keys.clear()
  if(e.code==='KeyR')view()
  if(e.code==='KeyV'&&!e.repeat)$('mode').click()
 }
 onkeyup=e=>keys.delete(e.code)
-onblur=()=>{keys.clear();releasePad();walker.cancel();pointer=touchStart=null}
+onblur=()=>{keys.clear();releasePad();desk.cancel();walker.cancel();pointer=touchStart=null}
 const lower=new V(-14.65,.3,-9.6),upper=new V(14.65,9.3,9.6)
 let last=performance.now(),since=last,frames=0
 // Durante el movimiento se regula únicamente la resolución interna de Equilibrado.
@@ -544,14 +554,13 @@ function adapt(t,delta){
 }
 // El estudio usa otra cámara. Suspender también la ruta al tocar el suelo y el joystick.
 let launcher=null
-const plans=createPlans()
 function openStudy(button){
- if(inspection?.active)return
+ if(inspection?.active||desk.busy)return
+ desk.cancel()
  launcher=button
  if(!inspection)inspection=createInspection({T,root:productSource,renderer,scene,onPlans:kind=>plans.open(kind==='escalera'?'107':'101')})
  inspection.open(button.dataset.inspect)
 }
-$('openPlans').onclick=()=>plans.open('107')
 for(const button of $('products').querySelectorAll('[data-inspect]')){
  const name=button.dataset.inspect==='escalera'?'Escalera_12mas9':'Pasarela_9'
  button.disabled=!productSource.getObjectByName(name)
@@ -607,12 +616,19 @@ function draw(t){
  const dt=Math.max(0,Math.min(.06,(t-last)/1000));last=t
  const right=jx+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
  const forward=-jy+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
+ if(desk.move()){
+   renderer.render(scene,cam)
+   requestAnimationFrame(draw)
+   return
+ }
+ if(right||forward)desk.cancel()
  if(!walker.walking){
    cam.translateZ(-forward*dt*3)
    cam.translateX(right*dt*3)
    cam.position.clamp(lower,upper)
  }
  walker.step(dt,right,forward)
+ desk.update(dt)
  renderer.render(scene,cam)
  frames++
  if(t-since>900){$('fps').textContent=(1000*frames/(t-since)).toFixed(1000*frames/(t-since)<5?1:0)+' FPS';frames=0;since=t}

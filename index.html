@@ -26,10 +26,24 @@
  #products{bottom:calc(18px + env(safe-area-inset-bottom))}
 }
 @media(max-height:380px){#products button{font-size:12px;padding:0 10px}}
+@font-face{font-family:Montserrat;font-weight:300;font-display:swap;src:url(./fuentes/montserrat-300.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:400;font-display:swap;src:url(./fuentes/montserrat-400.woff2) format('woff2')}
+#desk{position:fixed;left:0;top:0;display:flex;align-items:center;gap:9px;min-height:0;padding:6px 10px 6px 4px;background:none;border:0;border-radius:4px;box-shadow:none;color:#fff;text-align:left;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .45s,visibility .45s;text-shadow:0 0 2px #000a,0 1px 10px #000c}
+#desk:active{background:none;color:#ffcb35}
+#desk i{align-self:stretch;width:2px;background:#ffcb35;box-shadow:0 0 6px #0007}
+#desk span{display:grid;font:300 18px/1.35 Montserrat,"Century Gothic",Avenir,sans-serif;letter-spacing:.24em}
+#desk em{font-style:normal}
+#desk b{font-weight:400}
+#desk kbd{display:none;font:400 11px/20px Montserrat,sans-serif;width:20px;text-align:center;border:1px solid #fff9;border-radius:4px}
+#desk.near{visibility:visible;opacity:1;pointer-events:auto;min-height:52px}
+#desk:focus-visible{outline:1px solid #ffcb35;outline-offset:2px}
+@media(hover:hover) and (pointer:fine){#desk.near kbd{display:block}}
+body:has(#panel:not([hidden])) #desk{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#desk,#desk *{transition:none}}
 </style></head>
 <body><canvas></canvas><div id="showroomHud"><header><div id="brand"><small>PROTECCIONES</small>TOLEDO</div><span class="glass" id="fps">— FPS</span><button id="mode" title="Cambiar a cámara libre">A pie</button><button id="full" aria-label="Pantalla completa">⛶</button></header>
 <div id="pad" aria-label="Mover cámara"><div id="dot"></div></div>
-<footer><select id="view" aria-label="Vista"><option selected>Vista general</option><option>Escalera</option><option>Pasarela</option><option>Desde arriba</option><option>Oficina</option></select><button id="lights">☀ Luz</button><button id="quality">Equilibrado</button></footer>
+<footer><select id="view" aria-label="Vista"><option selected>Vista general</option><option>Escalera</option><option>Pasarela</option><option>Desde arriba</option><option>Oficina</option><option>Mesa de planos</option></select><button id="lights">☀ Luz</button><button id="quality">Equilibrado</button></footer>
 <section id="panel" class="glass" hidden><div class="row"><button id="day">Día</button><button id="gold">Tarde</button><button id="night">Noche</button></div>
 <label>Intensidad solar<input id="sun" type="range" min="0" max="15" step=".1"></label>
 <label>Dirección<input id="az" type="range" min="-180" max="180"></label>
@@ -50,12 +64,8 @@
  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h20v2H2zM4 16V5h16v11M4 10h16M12 5v11M5 18v2m14-2v2"/></svg>
  <span>Pasarela 360°</span>
 </button>
-<button id="openPlans" title="Consultar los planos técnicos">
- <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM13 20v-5h8M6 15l7-7M6 11v4h4"/></svg>
- <span>Planos</span>
-</button>
 </nav>
 </div>
 <div class="glass" id="hint" hidden>Arrastra para mirar · Usa el círculo para moverte</div><div class="glass" id="loading">Preparando la nave…</div>
-<script type="module" src="./visor.js?v=planos1"></script></body></html>
+<script type="module" src="./visor.js?v=mesa3"></script></body></html>
 
