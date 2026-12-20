@@ -12,14 +12,15 @@ function prepare(object,button){
      const box=new T.Box3().setFromObject(o,true)
      if(!first||box.max.y<first.max.y)first=box
    })
-   // Un único punto en el arranque, junto al montante derecho.
+   // Centro de la superficie horizontal del primer peldaño.
    const base=first.getCenter(new V())
-   const fixed=new V(first.min.x-.04,first.max.y+.64,first.max.z+.09)
+   const fixed=base.clone().setY(first.max.y+.008)
    return {object,button,base,fixed,near:false,anchor:null,state:null}
  }
- // Entrada desde el pasillo de la escalera, junto al poste derecho.
- const base=object.getObjectByName('Lateral_poste_R_02').getWorldPosition(new V())
- const fixed=base.clone().add(new V(.04,.94,-.04))
+ // Pasamanos del lado del pasillo, frente al banco de planos.
+ const rail=object.getObjectByName('Pasamanos_01')
+ const base=new T.Box3().setFromObject(rail,true).getCenter(new V())
+ const fixed=base.clone()
  return {object,button,base,fixed,near:false,anchor:null,state:null}
 }
 
@@ -39,12 +40,9 @@ export function createProducts({cam,root,productSource,walker}){
    border:2px solid #342a16;background:#ffca32;box-shadow:0 0 0 3px #ffffff80
  }
  #products button.is-mark>*{display:none}
- #products button.is-mark[data-inspect]{
-   justify-content:center;width:36px;height:36px;background:#101b28ec;color:#ffce49;
-   font-size:12px;border:1px solid #ffce4999;box-shadow:0 2px 6px #0002
- }
- #products button.is-mark[data-inspect]::after{content:"360°"}
- @media(prefers-reduced-motion:reduce){#products button[data-inspect]{transition:none}}
+ #products button[data-state=near]{animation:openProduct .18s ease-out}
+ @keyframes openProduct{from{transform:translate(-50%,-50%) scale(.78);opacity:.5}}
+ @media(prefers-reduced-motion:reduce){#products button[data-inspect]{transition:none;animation:none}}
  `
  document.head.append(style)
  productSource.updateMatrixWorld(true)
@@ -70,15 +68,14 @@ export function createProducts({cam,root,productSource,walker}){
    const {base,fixed}=item
    const distance=Math.hypot(eye.x-base.x,eye.z-base.z)
    p.copy(fixed).project(cam)
-   const aim=Math.hypot(p.x,p.y)
-   const crossed=item.button.dataset.inspect==='escalera'?eye.x>=base.x:eye.x<=base.x
+   const crossed=item.button.dataset.inspect==='escalera'?eye.x>=base.x:eye.z<=base.z
    if(distance>MARK||crossed||eye.y>2.2||eye.y<.3||
       (walker.walking&&!walker.grounded)||Math.abs(p.z)>1||
       Math.abs(p.x)>1||Math.abs(p.y)>1||!visible(fixed,item)){
      item.near=false
      return null
    }
-   item.near=distance<(item.near?EXIT:ENTER)&&aim<(item.near ? .68 : .48)
+   item.near=distance<(item.near?EXIT:ENTER)
    return fixed
  }
  let elapsed=1
@@ -98,7 +95,7 @@ export function createProducts({cam,root,productSource,walker}){
          const y=(1-p.y)*innerHeight/2
          item.button.style.left=Math.round(x)+'px'
          item.button.style.top=Math.round(y)+'px'
-         state=item.near?'near':'mark'
+         state=item.near&&x>=78&&x<=innerWidth-78?'near':'mark'
          if(x<22||x>innerWidth-22||y<70||y>innerHeight-80)state=''
        }
      }
@@ -113,4 +110,3 @@ export function createProducts({cam,root,productSource,walker}){
    }
  }
 }
-
