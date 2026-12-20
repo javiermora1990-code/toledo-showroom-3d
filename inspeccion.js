@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Este estudio comparte las texturas originales, pero no la cámara ni los
 // materiales modificados por la iluminación interactiva de la nave.
-export function createInspection({T, root, renderer, scene}) {
+export function createInspection({T, root, renderer, scene, onPlans}) {
   const panel = document.createElement('section')
   panel.id = 'inspection'
   panel.hidden = true
@@ -14,7 +14,8 @@ export function createInspection({T, root, renderer, scene}) {
       #inspection .orbit{position:absolute;inset:0;touch-action:none;cursor:grab}
       #inspection .orbit:active{cursor:grabbing}
       #inspection .itop,#inspection .ibar{position:absolute;display:flex;align-items:center;gap:8px;left:max(var(--gap),env(safe-area-inset-left));right:max(var(--gap),env(safe-area-inset-right));pointer-events:none}
-      #inspection .itop{top:max(12px,env(safe-area-inset-top));justify-content:space-between}
+      #inspection .itop{top:max(12px,env(safe-area-inset-top));justify-content:space-between;align-items:flex-start}
+      #inspection .iside{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
       #inspection .ibar{bottom:max(14px,env(safe-area-inset-bottom));justify-content:center}
       #inspection button,#inspection select{pointer-events:auto;touch-action:manipulation;color:#fff;background:#111e2eef;min-height:44px;font:600 14px Arial;cursor:pointer;border:1px solid #ffffff44;border-radius:12px;padding:0 12px}
       #inspection select{max-width:42vw}
@@ -24,13 +25,17 @@ export function createInspection({T, root, renderer, scene}) {
       #inspection h2{margin:0;border-left:3px solid #ffcb35;padding-left:10px;font-size:clamp(14px,3vw,20px);line-height:1.15;text-shadow:0 1px 5px #101b2c}
       #inspection small{letter-spacing:1.4px;font-size:9px;color:#c4d2e0}
       #inspection .itip{position:absolute;bottom:calc(68px + env(safe-area-inset-bottom));width:100%;margin:0;text-align:center;pointer-events:none;font-size:12px;line-height:1.5;color:#e4edf6;text-shadow:0 1px 4px #0e1624;transition:opacity .25s}
+      @media(max-height:500px),(min-width:700px){#inspection .iside{flex-direction:row-reverse}}
       @media(max-height:500px){#inspection .itip{display:none}#inspection .ibar{bottom:max(6px,env(safe-area-inset-bottom))}#inspection .itop{top:max(6px,env(safe-area-inset-top))}}
       @media(max-width:380px){#inspection .ibar{gap:4px}#inspection select{max-width:37vw;padding:0 4px}#inspection button{font-size:12px;padding:0 8px}#inspection .izoom{min-width:37px}}
     </style>
     <div class="orbit" aria-label="Arrastra para girar y pellizca para acercar"></div>
     <div class="itop">
       <h2><small>PROTECCIONES TOLEDO</small><span></span></h2>
-      <button class="iback" type="button">← Volver a la nave</button>
+      <div class="iside">
+        <button class="iback" type="button">← Volver a la nave</button>
+        <button class="iplans" type="button">Planos</button>
+      </div>
     </div>
     <p class="itip">Arrastra para girar · Usa dos dedos para acercar o desplazar</p>
     <div class="ibar">
@@ -323,6 +328,7 @@ export function createInspection({T, root, renderer, scene}) {
   function reset(){view.selectedIndex=0;frame()}
   view.onchange=frame
   find('.iback').onclick=close
+  find('.iplans').onclick=()=>onPlans(kind)
   find('.ifit').onclick=reset
   const buttons=panel.querySelectorAll('.izoom')
   buttons[0].onclick=()=>zoom(1.25)

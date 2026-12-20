@@ -15,14 +15,14 @@
 #products button:active svg{stroke:currentColor}
 #products button:hover{border-color:#ffce49}
 #products[hidden],body:has(#panel:not([hidden])) #products,#showroomHud[hidden]{display:none}
-@media(max-width:930px){
+@media(max-width:1140px){
  #products{bottom:calc(78px + env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));flex-direction:column;align-items:stretch}
  #products button{justify-content:flex-start}
 }
 @media(max-width:699px) and (min-height:501px){
  #products{bottom:calc(92px + env(safe-area-inset-bottom));right:max(20px,env(safe-area-inset-right))}
 }
-@media(min-width:700px) and (max-width:930px){
+@media(min-width:700px) and (max-width:1140px){
  #products{bottom:calc(18px + env(safe-area-inset-bottom))}
 }
 @media(max-height:380px){#products button{font-size:12px;padding:0 10px}}
@@ -50,8 +50,12 @@
  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h20v2H2zM4 16V5h16v11M4 10h16M12 5v11M5 18v2m14-2v2"/></svg>
  <span>Pasarela 360°</span>
 </button>
+<button id="openPlans" title="Consultar los planos técnicos">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM13 20v-5h8M6 15l7-7M6 11v4h4"/></svg>
+ <span>Planos</span>
+</button>
 </nav>
 </div>
 <div class="glass" id="hint" hidden>Arrastra para mirar · Usa el círculo para moverte</div><div class="glass" id="loading">Preparando la nave…</div>
-<script type="module" src="./visor.js?v=estudio3"></script></body></html>
+<script type="module" src="./visor.js?v=planos1"></script></body></html>
 

@@ -1,4 +1,5 @@
 import {createInspection} from './inspeccion.js'
+import {createPlans} from './planos.js'
 import {createWalker,officeDoor} from './navegacion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -543,13 +544,15 @@ function adapt(t,delta){
 }
 // El estudio usa otra cámara. Suspender también la ruta al tocar el suelo y el joystick.
 let launcher=null
+const plans=createPlans()
 function openStudy(button){
  if(inspection?.active)return
  launcher=button
- if(!inspection)inspection=createInspection({T,root:productSource,renderer,scene,cam})
+ if(!inspection)inspection=createInspection({T,root:productSource,renderer,scene,onPlans:kind=>plans.open(kind==='escalera'?'107':'101')})
  inspection.open(button.dataset.inspect)
 }
-for(const button of $('products').querySelectorAll('button')){
+$('openPlans').onclick=()=>plans.open('107')
+for(const button of $('products').querySelectorAll('[data-inspect]')){
  const name=button.dataset.inspect==='escalera'?'Escalera_12mas9':'Pasarela_9'
  button.disabled=!productSource.getObjectByName(name)
  button.onclick=()=>openStudy(button)
@@ -574,8 +577,25 @@ document.addEventListener('inspectionchange',()=>{
    renderer.shadowMap.needsUpdate=true
  }
 })
+// Con los planos abiertos la escena 3D queda en pausa y no gasta batería.
+document.addEventListener('planschange',()=>{
+ clearTimeout(tipTimer)
+ $('hint').hidden=true
+ $('panel').hidden=true
+ keys.clear()
+ releasePad()
+ pointer=touchStart=null
+ walker.cancel()
+ movingUntil=slow=fast=sampleTime=samples=frames=0
+ last=since=performance.now()
+})
 $('products').hidden=false
 function draw(t){
+ if(plans.active){
+   last=t
+   requestAnimationFrame(draw)
+   return
+ }
  if(inspection?.active){
    const dt=Math.max(0,Math.min(.06,(t-last)/1000))
    last=t
