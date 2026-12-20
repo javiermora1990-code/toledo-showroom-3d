@@ -14,9 +14,9 @@ export function createDesk({T,root,cam,walker,plans,hud}){
  label.type='button'
  label.tabIndex=-1
  label.setAttribute('aria-label','Ver planos')
- label.innerHTML='<i></i><span><em>VER</em><b>PLANOS</b></span><kbd>E</kbd>'
+ label.innerHTML='<i></i><span>VER PLANOS</span><kbd>E</kbd>'
  hud.prepend(label)
- const anchor=new V(-6.64,1.57,-9.6),point=new V(),toward=new V(),ray=new T.Raycaster(),hit=new V()
+ const anchor=new V(),point=new V(),toward=new V(),ray=new T.Raycaster(),hit=new V()
  const zone=new T.Box3(new V(-8.05,.05,-10),new V(-5.55,2.08,-9.1))
  const blockers=[]
  root.traverse(o=>{if(o.isMesh&&!THIN.test(o.name)&&!THIN.test(o.parent?.name||''))blockers.push(o)})
@@ -61,6 +61,8 @@ export function createDesk({T,root,cam,walker,plans,hud}){
    near=inFront(near?EXIT:ENTER)
    look(near?'near':'')
    if(!near)return
+   // Sobre el fondo de la mesa, en el hueco libre bajo el panel, y frente al visitante.
+   anchor.set(clamp(cam.position.x,SHEETS.x0,SHEETS.x1),.98,-9.9)
    point.copy(anchor).applyMatrix4(cam.matrixWorldInverse)
    const ahead=point.z<-.1
    point.copy(anchor).project(cam)
@@ -68,9 +70,9 @@ export function createDesk({T,root,cam,walker,plans,hud}){
    let x=(point.x+1)/2*innerWidth,y=(1-point.y)/2*innerHeight
    const w=label.offsetWidth,h=label.offsetHeight
    if(!ahead){x=innerWidth/2;y=area.bottom}
-   x=clamp(x,12,innerWidth-w-12)
-   y=clamp(y,area.top+h,area.bottom)
-   label.style.transform=`translate(${x.toFixed(1)}px,${(y-h).toFixed(1)}px)`
+   x=clamp(x-w/2,12,innerWidth-w-12)
+   y=clamp(y-h/2,area.top,area.bottom-h)
+   label.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
  }
 
  function start(to,time,done){
